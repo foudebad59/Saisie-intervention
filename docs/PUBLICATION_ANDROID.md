@@ -2,6 +2,17 @@
 
 Le projet utilise `targetSdk 36`, requis pour les nouvelles applications mobiles soumises à Google Play depuis le 31 août 2026. Consultez [les exigences Google Play](https://developer.android.com/google/play/requirements/target-sdk) avant chaque nouvelle publication.
 
+## Installer l’APK de test
+
+Le workflow produit toujours l’artefact `saisie-intervention-test`, contenant `app-debug.apk`. Ce fichier est signé avec une clé de débogage temporaire et peut être installé sur Android 10 ou supérieur, mais ne convient pas à une publication.
+
+1. Ouvrez **Actions → Android** et sélectionnez l’exécution correspondant à votre branche.
+2. Dans **Artifacts**, téléchargez `saisie-intervention-test` et extrayez le ZIP.
+3. Transférez `app-debug.apk` sur votre smartphone, puis ouvrez-le.
+4. Autorisez l’installation depuis cette source uniquement si Android le demande.
+
+La clé de débogage peut changer entre deux exécutions. Si Android refuse une mise à jour pour conflit de signature, désinstallez l’ancienne version de test avant d’installer la nouvelle. Cette désinstallation efface les données locales de l’application.
+
 ## 1. Créer la clé de publication
 
 Sur votre ordinateur, avec un JDK installé, exécutez :

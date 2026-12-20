@@ -12,7 +12,7 @@ Application hors ligne de saisie d’interventions de métrologie, avec photos, 
 
 Le workflow se déclenche sur les branches `main` et `vibe/**`, sur les pull requests et manuellement.
 
-Sans secrets de signature, il produit des artefacts non signés pour vérification technique. Avec les quatre secrets documentés ci-dessous, il produit et vérifie un APK et un AAB signés.
+Il produit toujours l’artefact `saisie-intervention-test`, contenant un APK de test signé et installable sur Android 10 ou supérieur. Sans secrets de signature, les artefacts de publication restent non signés. Avec les quatre secrets documentés ci-dessous, il produit et vérifie aussi un APK et un AAB de publication signés.
 
 ## Publication
 
