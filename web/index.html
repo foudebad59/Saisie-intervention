@@ -1,0 +1,1424 @@
+<!--
+  ═════════════════════════════════════════════════════════════════════════════
+  APPLICATION « SAISIE D'INTERVENTION » — fichier index.html
+  ───────────────────────────────────────────────────────────────────────────
+  Application monopage (PWA) : saisie d'interventions de métrologie,
+  listes déroulantes persistantes, photos (IndexedDB), exports XLSX/CSV/ZIP.
+  Fonctionne hors ligne ; données stockées dans le navigateur (localStorage + IndexedDB).
+  Mis à jour par le service worker sw.js (voir le n° de version affiché sur l'accueil).
+  ═════════════════════════════════════════════════════════════════════════════
+-->
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e293b">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Saisie">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Saisie d’intervention</title>
+<!-- ═══ FEUILLE DE STYLE (CSS) ═══ Mise en forme alignée sur l'application
+     « Comparatif multi-fichiers » : fond slate clair (#f1f5f9), en-tête dégradé
+     sombre (#1e293b → #334155), boutons bleus (#2563eb), cartes blanches
+     arrondies avec ombre légère, tableaux à en-tête sombre.
+     Champs surlignés (w-o = ambre, à renouveler / w-r = rouge, périmé),
+     bandeau vert clair quand une section est complète (details.ok). -->
+<style>
+:root{--bg:#f1f5f9;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--card:#fff;--head:#1e293b;--headink:#fff;--acc:#2563eb;--accink:#fff;--danger:#dc2626;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#1e293b,#334155);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px;padding-top:calc(12px + env(safe-area-inset-top))}
+header h1{font-size:19px;font-weight:700;margin:0;flex:1}
+main{max-width:640px;margin:0 auto;padding:12px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:10px 14px;min-height:44px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600;box-shadow:none}
+button.p:disabled{background:#94a3b8;border-color:#94a3b8;color:#fff;cursor:not-allowed}
+header button{background:transparent;color:#fff;border-color:currentColor;box-shadow:none}
+button.d{color:var(--danger);border-color:#fca5a5;box-shadow:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.item{display:block;width:100%;text-align:left;margin:0 0 8px}
+.item b{display:block}.item span{color:var(--mut);font-size:14px}
+.empty{padding:28px 8px;color:var(--mut);text-align:center}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+summary{background:var(--card);color:var(--ink);font-weight:700;padding:12px 14px;cursor:pointer;min-height:44px}
+details[open]>summary{border-bottom:1px solid var(--line)}
+details.ok>summary{background:#dcfce7;color:#15803d}
+details.ok{border-color:#16a34a}
+.f{padding:10px 14px 4px}
+label{display:block;font-size:14px;color:var(--mut);margin:0 0 10px}
+.brow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.brow select{flex:1.2;min-width:110px}
+.brow input{flex:1;min-width:90px}
+.brow .nb18{flex:0 0 58px;min-width:58px;max-width:58px}
+.cbxs{width:auto;min-height:0;margin:6px 0 0;padding:0}
+.dbl{display:flex;gap:8px;margin-top:4px}.dbl select{flex:1;margin-top:0}
+[hidden]{display:none!important}
+input,select,textarea{display:block;width:100%;font:inherit;color:var(--ink);background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-top:4px;min-height:44px}
+textarea{min-height:88px}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.ph div{position:relative}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}
+.ph button{position:absolute;top:4px;right:4px;min-height:36px;min-width:36px;padding:0;border-radius:50%;font-size:20px;line-height:1;color:var(--danger);background:#fff;box-shadow:none}
+.ph .empty{grid-column:1/-1;padding:8px}
+input[readonly]{font-weight:600;opacity:.9}
+select.w-o,input.w-o{background:#fef3c7;color:#b45309;border-color:#fde68a}
+select.w-r,input.w-r{background:#fee2e2;color:#b91c1c;border-color:#fca5a5}
+.wn{display:block;margin-top:4px;font-weight:600}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.bx{background:var(--card);color:var(--ink);border-radius:14px;padding:16px;max-width:420px;width:100%;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.vn{display:block;margin-top:4px;font-size:13px;color:var(--mut)}
+#msg{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0f172a;color:#f1f5f9;padding:10px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:opacity .2s}
+#msg.on{opacity:1}
+.cb{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.pbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;position:sticky;top:4px;z-index:5;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.pbar button{flex:1 1 30%;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-weight:700;cursor:pointer;min-height:44px;color:inherit;box-shadow:none}
+.pbar .dot{width:12px;height:12px;border-radius:50%;background:#d97706}
+.pbar .dot.ok{background:#16a34a}
+.cbk{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink);cursor:pointer}
+.cbk input{width:auto;min-height:0;margin:0;padding:0}
+.grp{grid-column:1/-1;margin:10px 0 2px;padding:6px 10px;background:var(--card);border-left:4px solid #2563eb;border-radius:6px;font-weight:700;font-size:14px;color:#1e293b}
+.menu{display:grid;gap:10px;padding:8px 0}
+.menu button{font-size:18px;padding:20px 16px;font-weight:700;text-align:left}
+.menu button:hover{border-color:#94a3b8}
+.cct{width:100%;border-collapse:collapse;background:var(--card);font-size:14px;margin:8px 0}
+.cct th,.cct td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.cct th{background:#0f172a;color:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.03em;border-color:#0f172a}
+.ccm{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+.ccs{text-align:center;font-size:16px}
+.ccs.oko{background:#dcfce7}.ccs.okw{background:#fef3c7}.ccs.oko2{background:#fee2e2}
+/* ─── Page « Vérification Feuille de terrain / Rapport » : styles du comparatif ─── */
+.ccdrop{background:var(--card);border:2px dashed #cbd5e1;border-radius:14px;padding:28px 18px;text-align:center;margin:8px 0;cursor:pointer;transition:.15s}
+.ccdrop:hover{border-color:#94a3b8}
+.ccdrop.over{border-color:#2563eb;background:#eff6ff}
+.ccdrop .ic{font-size:34px}
+.ccdrop h3{margin:8px 0 4px;font-size:16px}
+.ccdrop small{color:#64748b;display:block;margin-top:4px}
+.ccflist{margin:14px 0 0;text-align:left;display:flex;flex-direction:column;gap:6px}
+.ccfi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:7px 12px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ccfi.err{border-color:#fca5a5;background:#fef2f2}
+.ccfi .tg{font-size:11px;font-weight:700;padding:1px 8px;border-radius:20px}
+.tg-r{background:#dbeafe;color:#1d4ed8}.tg-t{background:#dcfce7;color:#15803d}.tg-u{background:#f1f5f9;color:#64748b}
+.ccfi .nm{font-weight:600;word-break:break-all}
+.ccfi .mt{color:#64748b;font-size:12px}
+.ccfi select{font-size:12px;padding:2px 6px;border-radius:6px;border:1px solid #cbd5e1;width:auto;min-height:0;display:inline-block;margin:0}
+.ccfi button.x{margin-left:auto;border:none;background:none;color:#94a3b8;cursor:pointer;font-size:15px;min-height:0;min-width:0;padding:0;box-shadow:none}
+.ccerr{background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;border-radius:10px;padding:10px 14px;font-size:13px;margin:12px 0;white-space:pre-wrap}
+.ccunp{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 14px;font-size:13px;margin:12px 0}
+.ccgstats{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.ccgstats .st{flex:1;min-width:140px;background:var(--card);border-radius:12px;padding:13px 16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.ccgstats .st .v{font-size:21px;font-weight:700}
+.ccgstats .st .l{font-size:11.5px;color:#64748b;margin-top:2px}
+.pcard{background:var(--card);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.07);margin:20px 0;overflow:hidden}
+.phead{padding:16px 20px;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.phead h2{margin:0;font-size:17px}
+.phead .sub{width:100%;color:#64748b;font-size:12.5px}
+.pstats{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.pstat{font-size:12px;font-weight:700;border-radius:20px;padding:3px 10px}
+.s-ok{background:#dcfce7;color:#15803d}.s-eq{background:#fef3c7;color:#b45309}.s-ko{background:#fee2e2;color:#b91c1c}
+.pbody{padding:14px 20px 18px}
+table.cmp{width:100%;border-collapse:collapse;font-size:12.5px}
+table.cmp th{background:#0f172a;color:#fff;text-align:left;padding:8px 10px;font-size:11.5px}
+table.cmp td{padding:7px 10px;border-top:1px solid #e2e8f0;vertical-align:top}
+table.cmp td.v{word-break:break-word;max-width:230px}
+table.cmp tr.ok td.v{background:#f0fdf4}
+table.cmp tr.ko td.v{background:#fef2f2}
+table.cmp tr.eq td.v{background:#fffbeb}
+table.cmp tr.ok td.vd{color:#16a34a;font-weight:700;white-space:nowrap}
+table.cmp tr.ko td.vd{color:#dc2626;font-weight:700;white-space:nowrap}
+table.cmp tr.eq td.vd{color:#d97706;font-weight:700;white-space:nowrap}
+table.cmp tr.abs td{color:#94a3b8}
+table.cmp td.rl{color:#64748b;font-size:11.5px}
+table.cmp td.cm{color:#475569;font-size:11.5px;max-width:220px}
+.ccnote{font-size:12px;color:#64748b;margin-top:16px}
+/* ─── Barre de recherche & tri de la liste des saisies ─── */
+.srch{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.srch input{flex:1;min-width:160px;margin:0}
+.srch select{flex:0 0 auto;min-width:130px;margin:0}
+/* ─── Statut des fiches dans la liste : verte = complète avec photos, orange = il ne manque que la phase finale (enregistrement, résultat ou photos) ─── */
+button.item.st-ok{background:#dcfce7;border-color:#16a34a}
+button.item.st-warn{background:#fef3c7;border-color:#d97706}
+</style></head><body>
+<header><button id="back" hidden>‹ Liste</button><h1 id="ttl">Saisies d’intervention</h1><span id="st" style="font-size:13px"></span></header>
+<main id="app"></main><div id="msg" role="status"></div>
+<script>
+/* ══════════════════════════════════════════════════════════════════════════════
+// DÉFINITION DES SECTIONS DE LA FICHE DE SAISIE
+// ─────────────────────────────────────────────────────────────────────────────
+// S = tableau des sections. Chaque entrée : [titre, [champs...], préfixe optionnel].
+// Chaque champ : "Libellé|type" où type =
+// (vide) texte, n nombre, d date, t heure, a texte long (zone multi-lignes),
+// y Oui/Non, m champ calculé (verrouillé).
+// Le champ est identifié par la clé "préfixe.numéro" (ex. "6.0" = °C / 1er champ).
+// Ces clés servent au stockage (localStorage), aux calculs, aux imports/exports.
+// ══════════════════════════════════════════════════════════════════════════════ */
+const S=[
+["Intervention",["Opérateur||0.0","Date|d|0.1","N° de dossier||0.2","N° rapport||0.3","Client||1.0","Site ou service||1.1"],"0"],
+["Installation",["N°immo||2.4","Désignation||2.0","Constructeur||2.1","Type||2.2","N° série||2.3","Largeur (principale)|n|3.0","Hauteur (principale)|n|3.1","Profondeur (principale)|n|3.2","Compartimenté ?|y|3.3","Nb compartiment|n|3.4","Caisson / Liquide||3.5","Largeur (1)|n|3.6","Hauteur (1)|n|3.7","Profondeur (1)|n|3.8","Largeur (2)|n|3.9","Hauteur (2)|n|3.10","Profondeur (2)|n|3.11","Hauteur du liquide|n|3.12","Type de liquide||3.13","Consigne||6.1","Affichage||6.3","Min indicateur||6.4","Max indicateur||6.5","Indicateur|m|6.6","Consigne (%HR)||7.1","Min indicateur (%HR)||7.3","Max indicateur (%HR)||7.4","Indicateur (%HR)|m|7.5"],"1"],
+["Capteur",["Référentiel||17.0","Distance capteur|n|17.1","Volume de travail (m³) capteur 10%|n|17.2","Volume de travail (m³) capteur à 5cm|m|17.3","Nb de capteur|n|17.4","Position sonde||17.5"],"17"],
+["Exigences",["Valeur désiré||6.0","EMT||6.2","Valeur désiré (%HR)||7.0","EMT (%HR)||7.2"],"6"],
+["Appareils de référence",["Centrale n°1 : N° immo||8.0","Centrale n°1 : N° CE||8.1","Centrale n°1 : Date CE|d|8.2","Centrale n°1 : Sonde dépannée||8.3","Centrale n°1 : PC utilisé||8.4","Centrale n°2 : N° immo||9.0","Centrale n°2 : N° CE||9.1","Centrale n°2 : Date CE|d|9.2","Centrale n°2 : Sonde dépannée||9.3","Centrale n°2 : PC utilisé||9.4","Sonde 0/250°C : N° immo||10.0","Sonde 0/250°C : N° CE||10.1","Sonde 0/250°C : Date CE|d|10.2","Sonde 0/250°C : PC utilisé||10.3","Sonde 1|b|20.0","Sonde 2|b|20.1","Sonde 3|b|20.2","Sonde 4|b|20.3","Sonde 5|b|20.4","Sonde 6|b|20.5","Sonde 7|b|20.6","Sonde 8|b|20.7","Sonde 9|b|20.8","Sonde 10|b|20.9","Sonde 11|b|20.10","Sonde 12|b|20.11","Sonde 13|b|20.12","Sonde 14|b|20.13","Sonde 15|b|20.14","Sonde 16|b|20.15","Sonde 0/400°C : N° immo||11.0","Sonde 0/400°C : N° CE||11.1","Sonde 0/400°C : Date CE|d|11.2","Sonde 1|b|18.0","Sonde 2|b|18.1","Sonde 3|b|18.2","Sonde 4|b|18.3","Sonde 5|b|18.4","Sonde 6|b|18.5","Sonde 7|b|18.6","Sonde 8|b|18.7","Sonde 9|b|18.8","Sonde 10|b|18.9","Sonde 11|b|18.10","Sonde 12|b|18.11","Sonde 13|b|18.12","Sonde 14|b|18.13","Sonde 15|b|18.14","Sonde 16|b|18.15","Hygromètre : N° immo||12.0","Hygromètre : N° CE||12.1","Hygromètre : Date CE|d|12.2"],"8"],
+["Mesures ambiance",["Température début d'acquisition||13.0","Température de fin d'acquisition||13.1","Thermomètre||13.2","T moyenne|m|13.3","Hygrométrie début d'acquisition||14.0","Hygrométrie de fin d'acquisition||14.1","Hygromètre mesure||14.2","Hygro moyenne|m|14.3"],"13"],
+["Enregistrement",["Date début|d|15.0","Heure début|t|15.1","Date fin|d|15.2","Heure fin|t|15.3","Intervalle (s)|n|15.4","10%|y|15.5","Commentaire 10%|a|15.6","Charge||15.7","Commentaire|a|15.8","Information complémentaire|a|15.9"],"15"],
+["Perturbation",["Tps récupération|o|16.0","Tps rétablissement|o|16.1","Type perturbation||16.2","Durée perturbation||16.3","Heure de fin|t|16.4","Temps de palier||16.5","Temps de transition||16.6"],"16"],
+["Résultat",["Résultat||15.10"],"rz"],
+["Pour saisie Rapport",["N° rapport|r|21.0","Client|r|21.1","Adresse 1|r|21.2","Adresse 2|r|21.3","Code postale + ville|r|21.4","Désignation|r|21.5","Constructeur|r|21.6","Type|r|21.7","N° série|r|21.8","N° Immo|r|21.9","Type de consigne|r|21.10","Consigne T°C|r|21.11","Indicateur T°C|r|21.12","EMT °C|r|21.13","T°C désirée|r|21.14","Hygrométrie Ambiante|r|21.15","Température Ambiante|r|21.16","Charge|r|21.17","Largeur (cm)|r|21.18","Hauteur (cm)|r|21.19","Profondeur (cm)|r|21.20","Etalon N° CE n°1|r|21.21","Date (étalon) N° 1|r|21.22","Etalon N° CE n°2|r|21.23","Date (étalon) N° 2|r|21.24","Etalon N° CE - 250°C|r|21.25","Date (étalon) - 250°C|r|21.26","Etalon N° CE - 400°C|r|21.27","Date (étalon) - 400°C|r|21.28","Etalon N° CE - %Hr|r|21.29","Date (étalon) - %Hr|r|21.30"],"21"],
+];
+// COP : champs miroir de l'onglet « Pour saisie Rapport » (type 'r').
+//     Clé du champ miroir -> clé du champ source dont la valeur est reprise
+//     automatiquement (affichage en lecture seule, jamais stocké dans la fiche).
+//     Sources 'G.*' : infos client globales du menu d'accueil (une seule valeur
+//     pour toutes les fiches), stockées dans localStorage (« saisie_client »).
+const COP={'21.0':'0.3','21.1':'G.cli','21.2':'G.adr1','21.3':'G.adr2','21.4':'G.cpv','21.5':'2.0','21.6':'2.1','21.7':'2.2','21.8':'2.3','21.9':'2.4','21.10':'6.3','21.11':'6.1','21.12':'6.6','21.13':'6.2','21.14':'6.0','21.15':'14.3','21.16':'13.3','21.17':'15.7','21.18':'3.0','21.19':'3.1','21.20':'3.2','21.21':'8.1','21.22':'8.2','21.23':'9.1','21.24':'9.2','21.25':'10.1','21.26':'10.2','21.27':'11.1','21.28':'11.2','21.29':'12.1','21.30':'12.2'};
+// CLI : infos client globales (menu d'accueil) : Client, Adresse 1, Adresse 2,
+//     Code postale + ville. Reprises telles quelles dans « Pour saisie Rapport ».
+let CLI={cli:'',adr1:'',adr2:'',cpv:''};
+try{Object.assign(CLI,JSON.parse(localStorage.getItem('saisie_client')||'{}'))}catch(e){}
+function cliSave(){try{localStorage.setItem('saisie_client',JSON.stringify(CLI))}catch(e){}}
+// copVal(src) : valeur affichée dans un champ miroir = valeur de la source ;
+//     sources 'G.*' lues dans CLI ; les dates (format stocké AAAA-MM-JJ) sont
+//     affichées JJ/MM/AAAA.
+//     COPD : clés des champs de type Date, déduites de S (autonome, sans dépendance externe).
+const COPD={};S.forEach((s,i)=>{const pk=s[2]||i;s[1].forEach((f,j)=>{const pa=f.split('|');if(pa[1]==='d')COPD[pa[2]||pk+'.'+j]=1})});
+function copVal(s){if(s.indexOf('G.')===0)return String(CLI[s.slice(2)]??'');let v=String(cur.v[s]??'');if(COPD[s]&&/^\d{4}-\d{2}-\d{2}$/.test(v))v=v.split('-').reverse().join('/');return v}
+// copGet(r,src) : valeur d'un champ pour les exports/imports (miroirs résolus vers
+//     leur source, sources 'G.*' lues dans CLI).
+function copGet(r,s){if(s.indexOf('G.')===0)return String(CLI[s.slice(2)]??'');return r.v[s]}
+// syncCop() : rafraîchit tous les champs miroir affichés (appelé après chaque saisie).
+function syncCop(){document.querySelectorAll('#app [data-src]').forEach(m=>{m.value=copVal(m.dataset.src)})}
+document.addEventListener('input',()=>{if(cur)syncCop()});
+document.addEventListener('change',()=>{if(cur)syncCop()});
+
+// Nombres de 1 à 26 : valeurs proposées pour « Nb compartiment » (liste 3.4).
+// CHK : cases à cocher affichées au-dessus de l'onglet Intervention (type(s) de vérification).
+// Stockées dans la fiche sous les clés 'ch.0' à 'ch.5' (valeur 'X' si cochée).
+// CHKORD : ordre d'affichage (et d'export) des cases ; 'T 150°C / 31 sondes' (ch.5)
+// est affichée juste sous 'T 150°C / 9-15 sondes' (ch.0).
+const CHK=['T 150°C / 9-15 sondes','T 250°C','T 400°C','T°C + %HR','Perturbation','T 150°C / 31 sondes'];
+const CHKORD=[0,5,1,2,3,4];
+const nc=Array.from({length:26},(_,i)=>String(i+1));
+// Centrales de référence par défaut : [N° immo, N° CE, date CE (ISO), sonde dépannée].
+const cs=[["799AB922","83XG02408","2025-07-17","2"],["799P420","83WJ03647","2025-09-30",""],["799T607","83XE01547","2025-05-05","2"],["799U699","83XK03860","2025-10-31","non"],["810AD729","83WL04107","2024-11-12",""],["810AD730","83XG02557","2025-07-30","2"],["810AD731","83XE01571","2025-05-06","non"],["810AG977","83XG02523","2025-07-28","non"],["810AG978","83XJ03109","2025-09-16","non"],["799P419","83XB00770","2025-02-28","16"],["799R556","83XJ03162","2025-09-17","non"],["799R557","83XE01630","2025-05-16","5"]];
+// CE = index des centrales, accessible par N° immo (utilisé pour préremplir les sections Centrales).
+const CE={};cs.forEach(x=>CE[x[0]]=x);
+// L = listes déroulantes PAR DÉFAUT, indexées par clé de champ (ex. '6.0' = Valeur désiré °C).
+// Ces listes sont ensuite remplacées par les listes personnalisées (ST) via applyL().
+const L={
+'0.0':['JL Rico','T Desoutter','L Tribout','M Lauer','M Lauer - L Tribout'],'0.4':['Thermomètre étalon 1','Thermomètre étalon 2'],'6.0':['20','37','40','60','100'],'6.1':['20','37','40','60','100'],'6.2':['0,5','1','2','5'],'6.3':['Numérique','Analogique'],
+'2.0':['Etuve','Réfrigérateur','Congélateur','Décongélateur','Chambre chaude','Chambre froide','Aucun','Caisson haut','Caisson bas','Caisson haut (1) et bas (2)','Liquide'],
+'17.0':['FD X 15-140','NF EN 60068-3-5','NF EN 60068-3-6','NF EN 60068-3-7'],
+'3.4':nc,'3.5':['Aucun','Caisson haut','Caisson bas','Caisson haut (1) et bas (2)','Liquide'],'17.1':['10%','5 cm'],'17.4':['9','15'],'17.5':[],
+'8.0':cs.map(x=>x[0]),'9.0':cs.map(x=>x[0]),
+'15.4':['10','15','30','60'],'15.7':['Oui','Non'],
+'15.8':['Photo','Texte (chargé 0 à 20%)','Texte (chargé 20 à 40%)','Texte (chargé 40 à 60%)','Texte (chargé 60 à 80%)'],'15.10':['-','Conforme','Non Conforme'],
+'16.2':['Ouverture de porte','Coupure d’alimentation'],'18t':['Sonde 1','Sonde 2','Sonde 3','Sonde 4','Sonde 5','Sonde 6','Sonde 7','Sonde 8','Sonde 9','Sonde 10','Sonde 11'],'18t.799U688':['Sonde 1','Sonde 2','Sonde 3','Sonde 4','Sonde 5','Sonde 6','Sonde 7','Sonde 8','Sonde 9','Sonde 10','Sonde 11']};
+// combo(k, c, t, val) : rend un champ avec liste déroulante.
+// k = clé du champ, c = HTML du champ de saisie, t = type, val = valeur actuelle.
+// Si la valeur actuelle n'est pas dans la liste, le menu affiche « Autre… » sélectionné
+// et le champ de saisie libre devient visible.
+function combo(k,c,t,val){const o=L[k],lc=s=>String(s||'').toLowerCase(),ot=t!=='a'&&val&&!o.some(x=>lc(x)===lc(val));
+return `<select data-sel="${k}" aria-label="Choisir dans la liste"><option value="">— Choisir —</option>${o.map(x=>`<option${t!=='a'&&lc(val)===lc(x)?' selected':''}>${esc(x)}</option>`).join('')}${t==='a'?'':`<option value="__o"${ot?' selected':''}>Autre…</option>`}</select>`+(t==='a'?c:c.replace('<input',ot?'<input':'<input hidden'))}
+// LD = registre des listes éditables : [nom affiché, [clés des champs qui partagent la liste]].
+// La 1re clé sert de stockage (ST / Listes déroulantes) ; les autres clés reçoivent la même liste.
+const LD=[['Opérateur (techniciens)',['0.0']],['Thermomètre étalon',['0.4','13.2','14.2']],['Valeur désiré',['6.0','7.0']],['Consigne',['6.1','7.1']],['EMT',['6.2','7.2']],['Affichage',['6.3']],['Désignation',['2.0']],['Référentiel',['17.0']],['Nb compartiment',['3.4']],['Distance capteur',['17.1']],['Nb de capteur',['17.4']],['Position sonde',['17.5']],['Intervalle (s)',['15.4']],['Charge',['15.7']],['Commentaire (phrases types)',['15.8']],['Type perturbation',['16.2']],['Résultat',['15.10']]];
+// EQ = base des équipements (dimensions), DV = listes des sondes/hygromètres étalons par section,
+// DEVS = sections appareils [nom, préfixe] (10=Sonde 0/250°C, 11=Sonde 0/400°C, 12=Hygromètre).
+const EQ=[],DV={10:{},11:{},12:{}},DEVS=[['Sonde 0/250°C',10],['Sonde 0/400°C',11],['Hygromètre',12]];
+// KL = clé localStorage des listes personnalisées ; DEFL = listes d'origine ;
+// DEFC = centrales d'origine ; ST = listes personnalisées chargées depuis le localStorage.
+const KL='saisie_listes_v1',DEFL={},DEFC=cs.map(x=>[...x]);let ST={};
+try{ST=JSON.parse(localStorage.getItem(KL)||'{}')}catch(e){ST={}}
+if(ST['18t']&&!ST['18t.799U688'])ST['18t.799U688']=[...ST['18t']];
+LD.forEach(([n,ks])=>DEFL[ks[0]]=[...L[ks[0]]]);
+// applyL() : applique les listes personnalisées (ST) sur les listes actives (L).
+// Recalcule aussi cs/CE (centrales), EQ (équipements) et DV (appareils).
+// Appelé après chaque modification de listes pour tout rafraîchir.
+function applyL(){LD.forEach(([n,ks])=>{const a=ST[ks[0]]||DEFL[ks[0]];ks.forEach(k=>L[k]=a)});
+cs.length=0;(ST.cs||DEFC).forEach(x=>cs.push([...x]));
+Object.keys(CE).forEach(k=>delete CE[k]);cs.forEach(x=>CE[x[0]]=x);L['8.0']=L['9.0']=cs.map(x=>x[0]);L['8.4']=L['9.4']=[...new Set(cs.map(x=>x[4]).filter(Boolean))];EQ.length=0;(ST.eq||[]).forEach(r=>EQ.push([...r]));
+DEVS.forEach(([n,i])=>{const a=ST['dv'+i]||[];DV[i]={};a.forEach(r=>{if(!DV[i][r[0]])DV[i][r[0]]=r});if(a.length)L[i+'.0']=[...new Set(a.map(r=>r[0]))];else delete L[i+'.0']})
+L['10.3']=[...new Set([...cs.map(x=>x[4]).filter(Boolean),...Object.values(DV[10]).map(r=>r[3]).filter(Boolean)])]}
+applyL();
+// K = clé localStorage des fiches de saisie.
+const K='saisie_interventions_v1';
+let R=[],cur=null;
+// $ = raccourci document.querySelector.
+const $=s=>document.querySelector(s);
+try{R=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){R=[]}
+// ─── Migrations mig1..mig6 : renumérotent les clés des anciennes versions de l'app
+//     pour que les vieilles fiches restent lisibles après les évolutions du formulaire.
+function mig1(v){const o={};Object.keys(v||{}).forEach(k=>{const[a,b]=k.split('.');let sec=a,n=+b;
+if(a==='3'&&n>=4)n+=1;else if(a==='15'){if(n===8){sec='3';n=4}else if(n>8)n-=1}
+o[sec+'.'+n]=v[k]});return o}
+function mig2(v){const o={};Object.keys(v||{}).forEach(k=>{const[a,b]=k.split('.');let n=+b;if(a==='15'){if(n===4||n===8)return;if(n>8)n-=2;else if(n>4)n-=1}o[a+'.'+n]=v[k]});return o}
+function mig3(v){const o={};Object.keys(v||{}).forEach(k=>{const[a,b]=k.split('.');let n=+b;if(a==='3'&&n>=7)n+=1;o[a+'.'+n]=v[k]});return o}
+function mig4(v){const o={};Object.keys(v||{}).forEach(k=>{const[a,b]=k.split('.');let n=+b;if(a==='15'&&n>5)n-=1;o[a+'.'+n]=v[k]});return o}
+function mig5(v){const o={};Object.keys(v||{}).forEach(k=>{const[a,b]=k.split('.');let sec=a,n=+b;if(a==='15'){if(n>=8&&n<=14){sec='16';n-=8}else if(n===15)n=8}o[sec+'.'+n]=v[k]});return o}
+function mig6(v){const o={};Object.keys(v||{}).forEach(k=>{const[a,b]=k.split('.');let sec=a,n=+b;if(a==='1'&&n>=2){sec='0';n-=1}o[sec+'.'+n]=v[k]});return o}
+// migR(v, sv) : applique successivement les migrations nécessaires selon le n° de schéma (sv).
+function migR(v,sv){if(sv<2)v=mig1(v);if(sv<3)v=mig2(v);if(sv<4)v=mig3(v);if(sv<5)v=mig4(v);if(sv<6)v=mig5(v);if(sv<7)v=mig6(v);return v}
+// ─── Bloc de migration global : lit le n° de schéma (localStorage "saisie_schema"),
+//     migre fiches (R) ET listes (ST), puis enregistre le nouveau schéma.
+//     Chaque bloc sv<N> migre d'un schéma vers le suivant (7, 8, 9, ... 13).
+try{const sv=+(localStorage.getItem('saisie_schema')||1);if(sv<7){R.forEach(r=>{r.v=migR(r.v,sv)});
+const mk=(m,x)=>{const o={};Object.keys(x).forEach(k=>{o[m[k]||k]=x[k]});return o};
+if(sv<2)ST=mk({'3.6':'3.7','3.5':'3.6','3.4':'3.5','15.10':'15.9','15.11':'15.10','15.14':'15.13'},ST);
+if(sv<3)ST=mk({'15.5':'15.4','15.9':'15.7','15.10':'15.8','15.13':'15.11'},ST);
+ST=mk({'3.7':'3.8'},ST);
+if(sv<5)ST=mk({'15.7':'15.6','15.8':'15.7','15.11':'15.10'},ST);
+ST=mk({'15.10':'16.2'},ST);
+localStorage.setItem(K,JSON.stringify(R));localStorage.setItem(KL,JSON.stringify(ST));localStorage.setItem('saisie_schema','7');applyL()};if(sv<8){ST.eq=(ST.eq||[]).map(r=>[r[8]||'',r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7]]);try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','8');applyL()};if(sv<9){const m3={'3.3':'17.0','3.4':'3.3','3.5':'3.4','3.6':'17.1','3.7':'17.2','3.8':'17.3'};
+R.forEach(r=>{const o=r.v,n={};Object.keys(o).forEach(k=>{n[m3[k]||k]=o[k]});r.v=n});
+const o=ST,n={};Object.keys(o).forEach(k=>{n[m3[k]||k]=o[k]});ST=n;
+try{localStorage.setItem(K,JSON.stringify(R));localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','9');applyL()};if(sv<10){const m4={'4.0':'3.5','4.1':'3.6','4.2':'3.7'};
+R.forEach(r=>{const o=r.v,n={};Object.keys(o).forEach(k=>{n[m4[k]||k]=o[k]});r.v=n});
+try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','10');applyL()};if(sv<11){const m5={'5.0':'3.8','5.1':'3.9'};
+R.forEach(r=>{const o=r.v,n={};Object.keys(o).forEach(k=>{n[m5[k]||k]=o[k]});r.v=n});
+try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','11');applyL()};if(sv<12){const m6={'17.3':'17.4'};
+R.forEach(r=>{const o=r.v,n={};Object.keys(o).forEach(k=>{n[m6[k]||k]=o[k]});r.v=n});
+const o=ST,n={};Object.keys(o).forEach(k=>{n[m6[k]||k]=o[k]});ST=n;
+try{localStorage.setItem(K,JSON.stringify(R));localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','12');applyL()};if(sv<13){const m7={'6.3':'6.4','6.4':'6.5','6.5':'6.6','6.6':'6.3'};
+R.forEach(r=>{const o=r.v,n={};Object.keys(o).forEach(k=>{n[m7[k]||k]=o[k]});r.v=n});
+try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','13');applyL()};if(sv<14){const m8={'3.5':'3.6','3.6':'3.7','3.7':'3.8','3.8':'3.9','3.9':'3.10'};R.forEach(r=>{const o=r.v,n={};Object.keys(o).sort((a,b)=>+b.split('.')[1]-+a.split('.')[1]).forEach(k=>{n[m8[k]||k]=o[k]});r.v=n});try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','14')};if(sv<15){const m9={'3.9':'3.12','3.10':'3.13'};R.forEach(r=>{const o=r.v,n={};Object.keys(o).sort((a,b)=>+b.split('.')[1]-+a.split('.')[1]).forEach(k=>{n[m9[k]||k]=o[k]});r.v=n});try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','15')};if(sv<16){R.forEach(r=>{if(!String(r.v['3.5']||'').trim())r.v['3.5']='Aucun'});try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','16')};if(sv<17){R.forEach(r=>{const x=String(r.v['17.0']||'').trim();if(x==='FD X 15-140 (2013)'||x==='FD X 15-140 (2024)')r.v['17.0']='FD X 15-140'});try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','17')};if(sv<18){const m18={'15.5':'15.6','15.6':'15.7','15.7':'15.8','15.8':'15.9'};const okv=x=>['oui','non','true','false',''].includes(String(x??'').trim().toLowerCase());
+const pre18=v=>{const c5=String(v['15.5']??''),c7=String(v['15.7']??'');return (c5.trim()&&!okv(c5))||(c7.trim()&&!okv(c7))};
+R.forEach(r=>{if(!pre18(r.v))return;const o=r.v,n={};Object.keys(o).forEach(k=>{n[m18[k]||k]=o[k]});r.v=n});
+const st7=(ST['15.7']||[]).map(z=>String(z??'').trim().toLowerCase());
+if(ST['15.7']&&Array.isArray(ST['15.7'])&&st7.some(z=>z&&z!=='oui'&&z!=='non'))ST=mk(m18,ST);try{localStorage.setItem(K,JSON.stringify(R));localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','18')};if(sv<19){R.forEach(r=>{const c=String(r.v['15.7']||'').trim().toLowerCase();if(c.includes('charg'))r.v['15.7']='Oui';else if(c.includes('vide'))r.v['15.7']='Non'});if(ST&&Array.isArray(ST['15.7'])){ST['15.7']=ST['15.7'].filter(z=>{const y=String(z||'').toLowerCase();return(!y.includes('charg')&&!y.includes('vide'))});if(!ST['15.7'].length)delete ST['15.7'];else{if(!ST['15.7'].some(z=>String(z||'').toLowerCase()==='oui'))ST['15.7'].unshift('Oui');if(!ST['15.7'].some(z=>String(z||'').toLowerCase()==='non'))ST['15.7'].unshift('Non')}}try{localStorage.setItem(K,JSON.stringify(R));localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','19')};if(sv<20){if(ST&&Array.isArray(ST['15.7'])){if(!ST['15.7'].length)delete ST['15.7'];else{if(!ST['15.7'].some(z=>String(z||'').toLowerCase()==='oui'))ST['15.7'].unshift('Oui');if(!ST['15.7'].some(z=>String(z||'').toLowerCase()==='non'))ST['15.7'].unshift('Non')}}try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','20')};if(sv<21){const add=['Aucun','Caisson haut','Caisson bas','Caisson haut (1) et bas (2)','Liquide'];if(!Array.isArray(ST['2.0']))ST['2.0']=[...L['2.0']];add.forEach(x=>{if(!ST['2.0'].some(y=>String(y).toLowerCase()===String(x).toLowerCase()))ST['2.0'].push(x)});try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','21');applyL()};if(sv<22){const INV={'15.4':'15.5','15.5':'15.7','15.6':'15.10','15.7':'15.11','3.4':'15.8','3.5':'3.4','3.6':'3.5','3.8':'3.6','3.9':'3.7','3.10':'3.8','3.11':'3.9','3.12':'3.10','3.13':'3.11','3.14':'3.12','3.15':'3.13'};
+const sh=v=>{if(!v)return false;const i4=String(v['15.4']||'').trim().toLowerCase();if('3.14'in v||'3.15'in v||i4==='oui'||i4==='non')return true;const c=String(v['15.6']||'').trim().toLowerCase();if(c==='-'||c==='conforme'||c==='non conforme')return true;const n4=String(v['3.4']||'').trim();return n4!==''&&isNaN(parseFloat(n4.replace(',','.')))&&!('15.8'in v)};
+R.forEach(r=>{const v=r.v;if(!sh(v))return;const n={};Object.keys(v).forEach(k=>{n[INV[k]||k]=v[k]});r.v=n});try{localStorage.setItem(K,JSON.stringify(R))}catch(x){}localStorage.setItem('saisie_schema','22')};if(sv<23){if(Array.isArray(ST.eq))ST.eq=ST.eq.map(r=>{const o=r.length===17?[r[0],'',...r.slice(1)]:r;if(o.length!==18)return o;return[o[0],o[1],o[2],o[3],o[10],o[4],o[5],o[6],o[7],o[8],o[9],o[11],o[12],o[13],o[14],o[15],o[16],o[17]]});try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}localStorage.setItem('saisie_schema','23')}}catch(e){}
+// save() : enregistre toutes les fiches dans le localStorage, met à jour le statut
+//          (« Enregistré » / « Échec ») et rafraîchit la couleur verte des sections (chkSec).
+function save(){try{localStorage.setItem(K,JSON.stringify(R));$('#st').textContent='Enregistré'}catch(e){$('#st').textContent='Échec de l’enregistrement'}chkSec()}
+// toast(t) : affiche un petit message temporaire en bas de l'écran (2,2 s).
+function toast(t){const m=$('#msg');m.textContent=t;m.classList.add('on');setTimeout(()=>m.classList.remove('on'),2200)}
+// esc(s) : protège les caractères HTML (& < > ") pour éviter toute injection dans les templates.
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+// stem(rs) : fabrique le nom de base des fichiers exportés : Client AAAA-MM-JJ
+//            (ou « Clients-multiples » / « Saisies » si plusieurs ou aucun client).
+function stem(rs){rs=rs||R;const cl=[...new Set(rs.map(r=>(r.v['1.0']||'').trim()).filter(Boolean))],d=new Date(),
+dt=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
+sf=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60);
+return(cl.length===1?sf(cl[0]):cl.length?'Clients-multiples':'Saisies')+'_'+dt}
+// ref(r) : titre d'une fiche = N° rapport - Désignation - N° immo
+//          (N° série à la place de l'immo si celle-ci est vide, « - » ou « sans » ; éléments vides omis).
+function ref(r){const im=String(r.v['2.4']||'').trim().toLowerCase(),k=(im===''||im==='-'||im==='sans')?'2.3':'2.4';return['0.3','2.0',k].map(k=>(r.v[k]||'').trim()).filter(Boolean).join(' - ')}
+// title(r) : titre affiché dans la liste des saisies (« Sans titre » si vide).
+function title(r){const v=r.v;return ref(r)||'Sans titre'}
+// byName : tri croissant des saisies par nom (n° rapport), ordre numérique
+//          (ex. 2 avant 10), puis par date croissante en cas d'égalité.
+//          L'ordre reste stable quand une fiche est modifiée.
+const byName=(a,b)=>title(a).localeCompare(title(b),'fr',{numeric:true,sensitivity:'base'})||a.t-b.t;
+// ─── Recherche rapide & tri de la liste des saisies ───
+// lqN : normalise pour la recherche (minuscules, sans accents).
+const lqN=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+// lqMatch : une saisie correspond si tous les mots cherchés figurent dans
+//     l'un de ses champs (nom, n° rapport, désignation, immo, client, site…).
+function lqMatch(r,q){
+if(!q)return true;
+const words=q.split(/\s+/).filter(Boolean).map(lqN);
+if(!words.length)return true;
+const hay=[title(r),...Object.values(r.v||{})].map(lqN).join('\n');
+return words.every(w=>hay.includes(w))}
+// lCmp : comparateurs selon le mode de tri ; lSortMode : mode mémorisé
+//     (localStorage « saisie_tri »), par défaut nom croissant.
+const lCmp={n:byName,nd:(a,b)=>byName(b,a),d:(a,b)=>a.t-b.t,dd:(a,b)=>b.t-a.t};
+const lSortMode=()=>{const m=localStorage.getItem('saisie_tri');return m in lCmp?m:'n'};
+// ficheDone(r, skip) : vrai si tous les onglets visibles de la fiche sont remplis.
+//     Reprend les règles de visibilité du formulaire (cases à cocher, caisson /
+//     liquide) ; les onglets masqués et les champs masqués ne comptent pas,
+//     les cases à cocher ne comptent pas non plus.
+//     skip = liste de préfixes d'onglets ignorés (ex. ['15','rz'] pour le cœur de fiche).
+function ficheDone(r,skip){
+const c=n=>!!r.v['ch.'+n];const cv3=String(r.v['3.5']||'').trim().toLowerCase();
+const cvNone=cv3===''||cv3==='aucun',cvLiq=cv3==='liquide',
+cvCais=/^caisson (haut|bas)/.test(cv3),
+cvTwo=/^caisson (haut \(1\) et bas \(2\)|haut et bas|bas et haut)$/.test(cv3);
+const hid=k=>{if(/^7\./.test(k)||/^12\./.test(k))return!c(3);
+if(/^8\./.test(k))return!(c(0)||c(5)||c(2)||c(3));
+if(/^9\./.test(k))return!c(5);
+if(/^10\./.test(k)||/^20\./.test(k))return!c(1);
+if(/^11\./.test(k)||/^18\./.test(k)||/^19\./.test(k))return!c(2);
+return false};
+return S.every((s,i)=>{const pk=String(s[2]||i);
+if(skip&&skip.includes(pk))return true;
+if(pk==='21')return true;
+if(pk==='16'&&!c(4))return true;
+if(pk==='8'&&!['0','1','2','3','5'].some(c))return true;
+let cnt=0;
+for(let j=0;j<s[1].length;j++){const pa=s[1][j].split('|');const t=pa[1],k=pa[2]||pk+'.'+j;
+if(t==='c'||hid(k))continue;
+if(/^3\./.test(k)&&(((k==='3.6'||k==='3.7'||k==='3.8')&&(cvNone||cvLiq))||((k==='3.9'||k==='3.10'||k==='3.11')&&!cvTwo)||((k==='3.12'||k==='3.13')&&(cvNone||cvCais))))continue;
+if(k==='17.5'&&cvNone)continue;
+cnt++;if(!String(r.v[k]||'').trim())return false}
+return cnt>=0})}
+// ficheStat(r, nph) : statut d'une fiche pour la liste :
+//     'ok' = tout est saisi et des photos sont rattachées → bouton vert ;
+//     'warn' = tout est saisi sauf la phase finale (Enregistrement, Résultat
+//              ou photos) → bouton orange ;
+//     '' = il manque des données dans le cœur de la fiche → bouton neutre.
+function ficheStat(r,nph){
+if(ficheDone(r))return nph>0?'ok':'warn';
+return ficheDone(r,['15','rz'])?'warn':''}
+// ficheWarn(r, nph) : libellé du statut orange — ce qu'il reste à faire.
+function ficheWarn(r,nph){
+const m=[];
+if(!ficheDone(r,['rz']))m.push('enregistrement à saisir');
+if(!ficheDone(r,['15']))m.push('résultat à saisir');
+if(!nph)m.push('photos manquantes');
+return '⚠ '+m.join(' · ')}
+let urls=[];
+// DB : ouverture de la base IndexedDB « saisie_photos » qui stocke les photos (table 'p').
+const DB=new Promise((ok,ko)=>{const q=indexedDB.open('saisie_photos',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'}).createIndex('r','rid');q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
+// tx(mode, fn) : exécute une transaction IndexedDB en lecture (readonly) ou écriture (readwrite).
+function tx(m,f){return DB.then(d=>new Promise((ok,ko)=>{const t=d.transaction('p',m),r=f(t.objectStore('p'));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ko(t.error)}))}
+// Raccourcis photos : photos(rid) = liste les photos d'une fiche ;
+//                    putPhoto(p) = enregistre ; delPhoto(id) = supprime.
+const photos=rid=>tx('readonly',s=>s.index('r').getAll(rid)),putPhoto=p=>tx('readwrite',s=>s.put(p)),delPhoto=id=>tx('readwrite',s=>s.delete(id));
+// shrink(f) : réduit une photo (max 1600 px, JPEG 75 %) avant stockage dans IndexedDB.
+function shrink(f){return new Promise((ok,ko)=>{const i=new Image,u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):ko(),'image/jpeg',.75)};i.onerror=ko;i.src=u})}
+// ask(msg, ok) : boîte de dialogue de confirmation ; renvoie true/false via une Promise.
+//               « ok » = libellé du bouton de confirmation (défaut : « Supprimer »).
+function ask(msg,ok){return new Promise(res=>{const d=document.createElement('div');d.className='ov';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+d.innerHTML=`<div class="bx"><p style="margin:0 0 12px"><b>${esc(msg)}</b></p><div class="row"><button class="d" id="ay">${esc(ok||'Supprimer')}</button><button class="p" id="an">Annuler</button></div></div>`;
+document.body.append(d);const f=v=>{d.remove();res(v)};d.querySelector('#ay').onclick=()=>f(true);d.querySelector('#an').onclick=()=>f(false);d.onclick=e=>{if(e.target===d)f(false)};d.querySelector('#an').focus()})}
+// ═══ menu() : MENU PRINCIPAL (page d'accueil, v217) ═══
+//     « Saisie » ouvre la liste des fiches ; les deux boutons « Photo »
+//     donnent accès aux photos : toutes confondues, ou saisie par saisie.
+let mu=[];
+function muClr(){mu.forEach(u=>URL.revokeObjectURL(u));mu=[]}
+function menu(){cur=null;muClr();$('#back').hidden=true;$('#back').onclick=list;$('#ttl').textContent='Saisies d’intervention';$('#st').textContent='version saisie-v275';
+$('#app').innerHTML=`<div class="menu">
+<button class="p" id="mS">Saisie</button>
+<button id="mPh">Photo</button>
+<button id="mCC">Vérification Feuille de terrain / Rapport</button>
+<button id="mP">Paramètre</button></div>
+<div style="max-width:680px;margin:20px auto 0"><div class="f">
+<div class="grp">Client — repris dans l’onglet « Pour saisie Rapport » de chaque saisie</div>
+<label>Client<input data-cli="cli" value="${esc(CLI.cli||'')}" placeholder="Nom du client"></label>
+<label>Adresse 1<input data-cli="adr1" value="${esc(CLI.adr1||'')}" placeholder="Numéro, rue…"></label>
+<label>Adresse 2<input data-cli="adr2" value="${esc(CLI.adr2||'')}" placeholder="Complément d’adresse"></label>
+<label>Code postale + ville<input data-cli="cpv" value="${esc(CLI.cpv||'')}" placeholder="Ex. 75000 Paris"></label>
+</div></div>`;
+document.querySelectorAll('[data-cli]').forEach(el=>{el.oninput=()=>{CLI[el.dataset.cli]=el.value;cliSave()}});
+$('#mS').onclick=list;$('#mPh').onclick=photoPick;$('#mP').onclick=paramPage;$('#mCC').onclick=()=>ctrlCorr()}
+// ═══ VÉRIFICATION COMPARATIF : moteur complet du « Comparatif multi-fichiers
+//     Rapport ↔ Feuille de terrain » intégré à l'application. Autant de .docx
+//     que nécessaire : types détectés automatiquement, paires formées par n°
+//     de rapport (strict), normalisation uniquement côté rapport, valeurs de
+//     la feuille gardées brutes, comparaison numérique, verdicts ✔ / ≈ / ✗. ═══
+// ccTxt/ccTOf : nettoyage et extraction du texte d'un fragment XML Word.
+const ccTxt=t=>t.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();
+const ccTOf=s=>{const p=s.match(/<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>/g)||[];return p.map(x=>x.replace(/<[^>]*>/g,'')).join('')};
+// ccFields : signets + valeurs d'un XML Word — valeur entre bookmarkStart/End,
+//     sinon champ ADVANCE juste après le signet, sinon texte court adjacent.
+function ccFields(xml){
+const fields={},order=[],marks=[];let m;
+const bmRe=/<w:bookmarkStart[^>]*w:id="([^"]+)"[^>]*w:name="([^"_][^"]*)"[^>]*>|<w:bookmarkStart[^>]*w:name="([^"_][^"]*)"[^>]*w:id="([^"]+)"[^>]*>/g;
+while((m=bmRe.exec(xml))!==null)marks.push({id:m[1]||m[4],name:m[2]||m[3],start:m.index,end:bmRe.lastIndex});
+for(let k=0;k<marks.length;k++){const mk=marks[k];if(mk.name.startsWith('_'))continue;let val='';
+if(mk.id){const endTag=xml.indexOf('<w:bookmarkEnd w:id="'+mk.id+'"',mk.end);if(endTag>0)val=ccTxt(ccTOf(xml.slice(mk.end,endTag)))}
+if(!val){const lim=k+1<marks.length?marks[k+1].start:mk.end+8000;const seg=xml.slice(mk.end,Math.min(lim,mk.end+8000));
+const adv=seg.match(/<w:instrText[^>]*>\s*ADVANCE ([^<]*?)[\\]?\s*\*?\s*MERGEFORMAT/i);
+val=adv?ccTxt(adv[1]):'';
+if(!val){val=ccTxt(ccTOf(seg.slice(0,400)));if(val.length>80||/:\s*$/.test(val))val=''}}
+if(!(mk.name in fields)||(!fields[mk.name]&&val))fields[mk.name]=val;
+if(!order.includes(mk.name))order.push(mk.name)}
+return{fields,order}}
+// ccMoyens : tableau « Moyens de mesure » du corps du rapport (étalon).
+function ccMoyens(xml){
+const out={'tableau:Identification':'','tableau:Certificat N°':'','tableau:Etalonné le':''};
+const tbls=xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g)||[];
+for(const tbl of tbls){const rows=tbl.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)||[];
+const grid=rows.map(r=>(r.match(/<w:tc>[\s\S]*?<\/w:tc>/g)||[]).map(c=>ccTxt(ccTOf(c))));
+if(!grid.length)continue;const head=grid[0];
+const isMoyens=head.some(h=>/certificat/i.test(h))&&head.some(h=>/talonn|identif/i.test(h));
+if(!isMoyens)continue;
+const idxOf=re=>head.findIndex(h=>re.test(h));
+const iId=idxOf(/identif/i),iCe=idxOf(/certificat/i),iDa=idxOf(/talonn/i);
+for(let r=1;r<grid.length;r++){const row=grid[r];if(iId>=0&&row[iId]){out['tableau:Identification']=row[iId];break}}
+for(let r=1;r<grid.length;r++){const row=grid[r];if(iCe>=0&&row[iCe]){out['tableau:Certificat N°']=row[iCe];break}}
+for(let r=1;r<grid.length;r++){const row=grid[r];if(iDa>=0&&row[iDa]){out['tableau:Etalonné le']=row[iDa];break}}
+break}
+return out}
+// ccLoadDoc : charge un .docx (nom + ArrayBuffer) → {name, fields, order, type}.
+//     Utilise le lecteur ZIP natif de l'app (unzip) ; lit corps, notes de
+//     bas de page/fin, tableau des moyens et annexes .docx embarquées.
+async function ccLoadDoc(name,buf){
+const z=await unzip(buf),D=new TextDecoder();
+const rd=async f=>{try{return z[f]?D.decode(await z[f]()):null}catch(x){return null}};
+const all={},order=[];
+for(const f of ['word/document.xml','word/footnotes.xml','word/endnotes.xml']){
+const xml=await rd(f);if(!xml)continue;const r=ccFields(xml);
+for(const n of r.order){if(!(n in all)){all[n]=r.fields[n];order.push(n)}else if(!all[n]&&r.fields[n])all[n]=r.fields[n]}}
+if(!order.length)throw new Error('aucun signet détecté (fichier .docx attendu)');
+const doc={name,fields:all,order};
+const xmlMain=await rd('word/document.xml');
+if(xmlMain){Object.assign(doc.fields,ccMoyens(xmlMain));
+for(const en of Object.keys(z))if(/^word\/embeddings\/.*\.docx$/i.test(en)){
+try{const emb=await z[en]();const nz=await unzip(emb.slice().buffer);
+const nx=nz['word/document.xml']?D.decode(await nz['word/document.xml']()):null;
+if(nx){const nr=ccFields(nx);for(const n of nr.order){const key='annexe:'+n;if(!(key in doc.fields)){doc.fields[key]=nr.fields[n];order.push(key)}}}}
+catch(x){/* annexe illisible : ignorée */}}}
+const f=doc.fields;
+const isRap=('NUMERO' in f)||(('DateEssai' in f)&&('Technicien' in f));
+const isTer=('operateur' in f)||('rapport' in f)||('INTERVALLE' in f)||('tconsigne' in f);
+doc.type=isRap&&!isTer?'rapport':isTer&&!isRap?'terrain':(isRap&&isTer?'terrain':'inconnu');
+return doc}
+// CC_CMP : définition du comparatif — [donnée, cléRapport, cléFeuille, règle, note].
+//     règles : exact | texte | casse | decimal | nombre | emt | date | heure | plage | certificat
+const CC_CMP=[
+['N° de rapport','NUMERO','rapport','exact','N° strictement identique exigé'],
+['Nom du client','Nom_du_client','client','casse','Libellés différents mais même établissement = à vérifier'],
+['Désignation','Désignation','designation','casse',''],
+['Type d\'équipement','Type','type','texte',''],
+['Constructeur','Constructeur','constructeur','texte',''],
+['N° de série','SN','serie','texte',''],
+['Identification / Immo','ID','immo','texte',''],
+['Date d\'intervention','DateEssai','date_intervention','date',''],
+['Opérateur / technicien','Technicien','operateur','texte',''],
+['Température désirée','TD','Tvaleur_désiré','decimal','Valeur identique, même nombre de décimales exigé'],
+['EMT','EMT','temt','emt','« inférieur X » ≡ « < X » ; « +/- » → valeur seule'],
+['Consigne','Consigne','tconsigne','decimal','Valeur identique, même nombre de décimales exigé'],
+['Valeur lue sur l\'indicateur','Indicateur','Tindicateur','decimal','Valeur identique, même nombre de décimales exigé'],
+['Nombre de capteurs','NBC','nb_capteur','nombre',''],
+['Intervalle d\'échantillonnage','FREQ','INTERVALLE','nombre',''],
+['Largeur','annexe:Largeur','largeur_prin','nombre','Rapport normalisé : nombre seul (cm)'],
+['Hauteur','annexe:Hauteur','hauteur_prin','nombre','Rapport normalisé : nombre seul (cm)'],
+['Profondeur','annexe:Profondeur','profondeur_prin','nombre','Rapport normalisé : nombre seul (cm)'],
+['Étalon : identification','tableau:Identification','immo1','texte',''],
+['Étalon : certificat N°','tableau:Certificat N°','ce1','certificat','Mention « (Cofrac) » tolérée'],
+['Étalon : étalonné le','tableau:Etalonné le','date_ce1','date','Séparateurs « / » et « - » équivalents'],
+['Humidité relative moyenne','HR','hr_moyenne','plage','Exigence (rapport) vs mesure (feuille)'],
+['Température ambiante','TA','Tc_Début','plage','Exigence (rapport) vs mesure (feuille)']];
+// ─── Moteur de règles ───
+const ccNum=s=>{const m=String(s).replace(/\u00a0/g,' ').match(/-?\d+(?:[.,]\d+)?/);return m?parseFloat(m[0].replace(',','.')):null};
+const ccDate=s=>{const m=String(s).match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);return m?m[3].padStart(4,'0')+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):null};
+const ccTime=s=>{const m=String(s).match(/(\d{1,2})[:hH](\d{2})/);return m?m[1].padStart(2,'0')+':'+m[2]:null};
+function ccEMT(s){const t=String(s);
+if(/inf|</i.test(t)){return{dir:'<',n:ccNum(t)}}
+if(/sup|>/i.test(t)){return{dir:'>',n:ccNum(t)}}
+const pm=t.match(/\+\/-\s*(-?\d+(?:[.,]\d+)?)/);
+return{dir:null,n:pm?parseFloat(pm[1].replace(',','.')):ccNum(t)}}
+function ccRange(s){const t=String(s);
+const en=t.match(/entre\s*(-?\d+(?:[.,]\d+)?)\D*(-?\d+(?:[.,]\d+)?)/i);
+if(en)return{lo:parseFloat(en[1].replace(',','.')),hi:parseFloat(en[2].replace(',','.'))};
+const pm=t.match(/\((-?\d+(?:[.,]\d+)?)\s*\+\/-\s*(-?\d+(?:[.,]\d+)?)/);
+if(pm){const c=parseFloat(pm[1].replace(',','.')),e=parseFloat(pm[2].replace(',','.'));return{lo:c-e,hi:c+e}}
+return null}
+function ccSim(a,b){a=a.toLowerCase();b=b.toLowerCase();if(a===b)return 1;
+const la=a.length,lb=b.length;
+const d=Array.from({length:la+1},(_,i)=>[i]);d[0]=Array.from({length:lb+1},(_,j)=>j);
+for(let i=1;i<=la;i++)for(let j=1;j<=lb;j++)
+d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+return 1-d[la][lb]/Math.max(la,lb)}
+// ccRow : normalisation côté RAPPORT uniquement ; la feuille reste brute
+//     (affichée) mais est interprétée pour le verdict. → {v, com}
+function ccRow(rule,vr,vf){
+const eR=!vr||!String(vr).trim(),eF=!vf||!String(vf).trim();
+if(eR&&eF)return{v:'vide',com:'Vide des deux côtés'};
+if(eR)return{v:'ko',com:'Vide dans le rapport'};
+if(eF)return{v:'ko',com:'Vide dans la feuille de terrain'};
+switch(rule){
+case'exact':{const a=String(vr).replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,'').trim(),b=String(vf).replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,'').trim();
+if(a===b)return{v:'ok',com:''};return{v:'ko',com:'N° de rapport différent (égalité exacte exigée)'}}
+case'texte':{const a=String(vr).trim(),b=String(vf).trim();
+if(a===b)return{v:'ok',com:''};
+if(ccSim(a,b)>=0.85)return{v:'eq',com:'Valeurs proches, à vérifier'};
+return{v:'ko',com:'Valeurs différentes'}}
+case'casse':{const a=String(vr).trim().toLowerCase(),b=String(vf).trim().toLowerCase();
+if(a===b)return{v:'ok',com:''};
+if(ccSim(a,b)>=0.72)return{v:'eq',com:'Casse ou libellé différent'};
+const wa=a.split(/[^a-zà-ÿ0-9]+/).filter(w=>w.length>=5),wb=new Set(b.split(/[^a-zà-ÿ0-9]+/));
+if(wa.some(w=>wb.has(w)))return{v:'eq',com:'Libellés différents, à vérifier'};
+return{v:'ko',com:'Valeurs différentes'}}
+case'decimal':{const dec=t=>{const m=String(t).match(/-?\d+(?:[.,](\d+))?/);if(!m)return null;
+return{n:parseFloat(m[0].replace(',','.')),d:(m[1]||'').length}};
+const A=dec(vr),B=dec(vf);
+if(!A||!B)return{v:'ko',com:'Nombre illisible'};
+if(A.n!==B.n)return{v:'ko',com:'Valeurs différentes ('+A.n+' vs '+B.n+')'};
+if(A.d!==B.d)return{v:'ko',com:'Écart de décimales ('+A.d+' vs '+B.d+')'};
+return{v:'ok',com:''}}
+case'nombre':{const a=ccNum(vr),b=ccNum(vf);
+if(a===null||b===null)return{v:'ko',com:'Nombre illisible'};
+return a===b?{v:'ok',com:''}:{v:'ko',com:'Écart numérique ('+a+' vs '+b+')'}}
+case'emt':{const A=ccEMT(vr);const t=String(vf),dirF=/inf|</i.test(t)?'<':(/sup|>/i.test(t)?'>':null);
+const pmF=t.match(/\+\/-\s*(-?\d+(?:[.,]\d+)?)/);
+const nF=dirF?ccNum(t):(pmF?parseFloat(pmF[1].replace(',','.')):ccNum(t));
+if(A.n===null||nF===null)return{v:'ko',com:'Valeur EMT illisible'};
+if(A.dir===dirF&&A.n===nF)return{v:'ok',com:''};
+if(A.n===nF)return{v:'eq',com:'Même valeur, sens différent'};
+return{v:'ko',com:'Écart ('+(A.dir||'')+A.n+' vs '+(dirF||'')+nF+')'}}
+case'date':{const a=ccDate(vr),b=ccDate(vf);
+if(!a||!b)return{v:'ko',com:'Date illisible'};
+return a===b?{v:'ok',com:''}:{v:'ko',com:'Dates différentes'}}
+case'heure':{const a=ccTime(vr),b=ccTime(vf);
+if(!a||!b)return{v:'ko',com:'Heure illisible'};
+return a===b?{v:'ok',com:''}:{v:'ko',com:'Heures différentes'}}
+case'certificat':{const a=String(vr).replace(/\(.*?\)/g,'').trim(),b=String(vf).replace(/\(.*?\)/g,'').trim();
+if(a===b)return{v:'ok',com:'Mention entre parenthèses ignorée'};
+return ccSim(a,b)>=0.85?{v:'eq',com:'Valeurs proches'}:{v:'ko',com:'Certificats différents'}}
+case'plage':{const R=ccRange(vr),x=ccNum(vf);
+if(!R||x===null)return{v:'ko',com:'Exigence ou mesure illisible'};
+const ok=x>=R.lo&&x<=R.hi;const r1=Math.round(R.lo*10)/10,r2=Math.round(R.hi*10)/10;
+return ok?{v:'ok',com:'Mesure '+x+' conforme à l\'exigence ['+r1+' ; '+r2+']'}
+:{v:'ko',com:'Mesure '+x+' hors exigence ['+r1+' ; '+r2+']'}}}
+return{v:'ko',com:''}}
+// ─── Appariement strict par N° de rapport ───
+const ccG=(d,k)=>d.fields[k]??'';
+function ccNumRap(doc){if(!doc||doc.error)return'';
+if(!doc._num){let n=String(ccG(doc,'NUMERO')||ccG(doc,'rapport')||'').trim();
+n=n.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,'');
+if(!/^\d{2}[A-Za-z]{1,3}\d{5}$/.test(n))n='';
+if(!n){const m=doc.name.match(/\b(\d{2}[A-Za-z]{1,3}\d{5})\b/);if(m)n=m[1]}
+doc._num=n.toUpperCase()}
+return doc._num}
+function ccPairDocs(docs){
+const rapports=docs.filter(d=>d.type==='rapport'),feuilles=docs.filter(d=>d.type==='terrain');
+const usedR=new Set(),pairs=[];
+for(const ft of feuilles){const nF=ccNumRap(ft);
+const best=rapports.find(r=>!usedR.has(r)&&nF&&ccNumRap(r)===nF);
+if(best){usedR.add(best);pairs.push({r:best,f:ft});ft._pairedTo=best}else ft._pairedTo=null}
+return{pairs,rapports,feuilles}}
+// ─── État & interface ───
+const CC={docs:[],res:[]};
+const CC_VL={ok:'✔ Identique',eq:'≈ À vérifier',ko:'✗ Écart',vide:'— Vide',abs:'— Absent'};
+const ccRuleLabel=r=>({exact:'n° exact',texte:'texte exact',casse:'casse ignorée',decimal:'nombre + décimales',nombre:'nombre seul',emt:'règle EMT',date:'date',heure:'heure',plage:'exigence vs mesure',certificat:'certificat'})[r]||r;
+async function ccFiles(files){
+for(const file of files){
+if(!file.name.toLowerCase().endsWith('.docx')){CC.docs.push({name:file.name,error:'format attendu : .docx'});continue}
+try{CC.docs.push(await ccLoadDoc(file.name,await file.arrayBuffer()))}
+catch(x){CC.docs.push({name:file.name,error:x&&x.message||'fichier illisible'})}}
+ccRenderList()}
+function ccRenderList(){
+const list=$('#ccFl');if(!list)return;list.innerHTML='';
+for(const d of CC.docs){const div=document.createElement('div');
+div.className='ccfi'+(d.error?' err':'');
+if(d.error)div.innerHTML='<span class="tg tg-u">erreur</span><span class="nm">'+esc(d.name)+'</span><span class="mt">'+esc(d.error)+'</span><button class="x" title="Retirer">✕</button>';
+else{const tag=d.type==='rapport'?'<span class="tg tg-r">📄 Rapport</span>':d.type==='terrain'?'<span class="tg tg-t">🏗️ Feuille de terrain</span>':'<span class="tg tg-u">❓ Inconnu</span>';
+const nb=d.order.filter(n=>d.fields[n]).length;
+const opts=['inconnu','rapport','terrain'].map(t=>'<option value="'+t+'"'+(d.type===t?' selected':'')+'>'+t+'</option>').join('');
+div.innerHTML=tag+'<span class="nm">'+esc(d.name)+'</span><span class="mt">'+d.order.length+' signets ('+nb+' renseignés)'+(ccNumRap(d)?' · n° de rapport <b>'+esc(ccNumRap(d))+'</b>':'')+'</span>'+
+'<label style="font-size:11px;color:#64748b">type : <select>'+opts+'</select></label><button class="x" title="Retirer">✕</button>';
+div.querySelector('select').addEventListener('change',e=>{d.type=e.target.value;ccRecompute()})}
+div.querySelector('.x').addEventListener('click',()=>{CC.docs=CC.docs.filter(x=>x!==d);ccRenderList()});
+list.appendChild(div)}
+ccRecompute()}
+function ccRecompute(){
+const{pairs,feuilles}=ccPairDocs(CC.docs);
+const unF=feuilles.filter(f=>!f._pairedTo);
+const unR=CC.docs.filter(d=>d.type==='rapport'&&!pairs.some(p=>p.r===d));
+const un=[];
+if(unF.length)un.push('feuilles de terrain non appariées : '+unF.map(f=>f.name+(ccNumRap(f)?' (n° '+ccNumRap(f)+')':'')).join(', '));
+if(unR.length)un.push('rapports non appariés : '+unR.map(r=>r.name+(ccNumRap(r)?' (n° '+ccNumRap(r)+')':'')).join(', '));
+const u=$('#ccUnp'),g=$('#ccGo');if(!u)return;
+u.hidden=!un.length;u.textContent='⚠ '+un.join(' · ');
+g.disabled=!pairs.length;CC._pairs=pairs}
+function ccResults(){
+const res=CC.res;
+let gok=0,geq=0,gko=0;const gpairs=res.length;
+for(const p of res){gok+=p.s.ok;geq+=p.s.eq;gko+=p.s.ko}
+const tot=gok+geq+gko,pct=tot?Math.round(100*(gok+geq)/tot):0;
+const st=(v,l,c)=>'<div class="st"><div class="v"'+(c?' style="color:'+c+'"':'')+'>'+v+'</div><div class="l">'+l+'</div></div>';
+$('#ccGs').innerHTML=st(gpairs,'paires comparées','#2563eb')+st(gok,'données identiques','#16a34a')+st(geq,'à vérifier','#d97706')+st(gko,'écarts','#dc2626')+st(pct+' %','concordance globale');
+$('#ccGlobal').hidden=false;
+$('#ccPairs').innerHTML=res.map((p,i)=>{
+const num=ccNumRap(p.r)||ccNumRap(p.f)||'(n° inconnu)';
+const date=ccG(p.r,'DateEssai')||ccG(p.f,'date_intervention')||'';
+return '<div class="pcard"><div class="phead"><h2>Paire '+(i+1)+' · Rapport '+esc(num)+'</h2>'+
+'<div class="pstats"><span class="pstat s-ok">✔ '+p.s.ok+'</span><span class="pstat s-eq">≈ '+p.s.eq+'</span><span class="pstat s-ko">✗ '+p.s.ko+'</span><span class="pstat" style="background:#f1f5f9;color:#475569">— '+p.s.abs+'</span></div>'+
+'<div class="sub">📄 '+esc(p.r.name)+' &nbsp;↔&nbsp; 🏗️ '+esc(p.f.name)+(date?' · '+esc(date):'')+'</div></div>'+
+'<div class="pbody"><div style="overflow-x:auto"><table class="cmp"><thead><tr><th style="width:16%">Donnée</th><th style="width:20%">Valeur rapport</th><th style="width:9%">Règle (rapport)</th><th style="width:20%">Valeur feuille (brute)</th><th style="width:10%">Verdict</th><th style="width:18%">Commentaire</th></tr></thead><tbody>'+
+p.rows.map(x=>{const cls=x.verdict.v==='abs'?'abs':x.verdict.v;
+const com=[x.verdict.com,x.note].filter(Boolean).join(' · ');
+return '<tr class="'+cls+'"><td><b>'+esc(x.donnee)+'</b><br/><span style="color:#94a3b8;font-size:11px">'+esc(x.kr)+' ↔ '+esc(x.kf)+'</span></td>'+
+'<td class="v">'+esc(x.vr||'—')+'</td><td class="rl">'+esc(ccRuleLabel(x.rule))+'</td>'+
+'<td class="v">'+esc(x.vf||'—')+'</td><td class="vd">'+(CC_VL[x.verdict.v]||'')+'</td><td class="cm">'+esc(com)+'</td></tr>'}).join('')+
+'</tbody></table></div><div class="row"><button data-ccdl="'+i+'">⬇ Exporter cette paire (.csv)</button></div></div></div>'}).join('');
+document.querySelectorAll('[data-ccdl]').forEach(b=>b.addEventListener('click',()=>ccDlCsvPair(CC.res[+b.dataset.ccdl])));
+$('#ccCsv').hidden=false;$('#ccHtml').hidden=false}
+// ccCsvCell/ccPairCsv : exports CSV (identiques au comparatif).
+const ccCsvCell=s=>{s=String(s??'');return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function ccPairCsv(p){
+const head=['N° rapport','Fichier rapport','Fichier feuille','Donnée','Signet rapport','Signet feuille','Valeur rapport','Règle','Valeur feuille','Verdict','Commentaire'];
+const num=ccNumRap(p.r)||ccNumRap(p.f);
+const lines=[head.map(ccCsvCell).join(';')];
+for(const x of p.rows)lines.push([num,p.r.name,p.f.name,x.donnee,x.kr,x.kf,x.vr,ccRuleLabel(x.rule),x.vf,
+(CC_VL[x.verdict.v]||'').replace(/^[^\wÀ-ÿ]+/,'').trim,[x.verdict.com,x.note].filter(Boolean).join(' · ')].map(ccCsvCell).join(';'));
+return lines.join('\r\n')}
+function ccDlCsvPair(p){dl('\uFEFF'+ccPairCsv(p),'comparatif-'+(ccNumRap(p.r)||ccNumRap(p.f)||'paire')+'.csv','text/csv;charset=utf-8')}
+// ctrlCorr() : page « Vérification Feuille de terrain / Rapport » — interface
+//     du comparatif multi-fichiers : dépôt de fichiers, détection automatique,
+//     appariement strict, tableaux par paire, exports CSV/HTML.
+async function ctrlCorr(){cur=null;muClr();$('#back').hidden=false;$('#back').onclick=menu;
+$('#ttl').textContent='Vérification Feuille de terrain / Rapport';$('#st').textContent='FT ↔ Rapport';
+CC.docs=[];CC.res=[];CC._pairs=[];
+// Modèle FT mémorisé dans la page « Liens » : bouton proposé s'il existe.
+let ftSaved=null;try{ftSaved=(await photos('liens').catch(()=>[]))[0]||null}catch(x){}
+$('#app').innerHTML='<div class="ccdrop" id="ccDrop"><div class="ic">📂</div>'+
+'<h3>Glissez-déposez vos fichiers .docx ici (ou cliquez)</h3>'+
+'<small>Rapports de vérification et feuilles de terrain, ensemble ou en plusieurs fois</small>'+
+'<div class="ccflist" id="ccFl"></div></div>'+
+'<input id="ccFi" type="file" accept=".docx" multiple hidden>'+
+'<div class="row"><button class="p" id="ccGo" disabled>Comparer toutes les paires</button>'+
+'<button id="ccRst">↺ Réinitialiser</button>'+
+'<button id="ccCsv" hidden>⬇ Export (.csv)</button><button id="ccHtml" hidden>⬇ Export (.html)</button></div>'+
+(ftSaved?'<div class="row"><button id="ccMod">Charger le modèle FT mémorisé (« '+esc(ftSaved.n||'feuille de terrain')+' »)</button></div>':'')+
+'<div class="ccerr" id="ccErr" hidden></div><div class="ccunp" id="ccUnp" hidden></div>'+
+'<div id="ccGlobal" hidden><div class="ccgstats" id="ccGs"></div></div><div id="ccPairs"></div>'+
+'<p class="ccnote">Détection : un <b>rapport</b> contient les signets NUMERO / DateEssai / Technicien (et éventuellement une annexe embarquée pour les dimensions et un tableau « Moyens de mesure » pour l\'étalon) ; une <b>feuille de terrain</b> contient les signets rapport / operateur / tconsigne. <b>Appariement strict</b> : un rapport et une feuille de terrain sont associés uniquement si leur <b>n° de rapport est exactement identique</b> (casse seule tolérée). Si un document n\'est pas reconnu, corrigez son type dans la liste.</p>';
+const drop=$('#ccDrop'),fi=$('#ccFi');
+drop.addEventListener('click',e=>{if(e.target===drop||e.target.className==='ic'||e.target.tagName==='H3'||e.target.tagName==='SMALL')fi.click()});
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>ccFiles([...e.dataTransfer.files]));
+fi.addEventListener('change',()=>{ccFiles([...fi.files]);fi.value=''});
+if(ftSaved)$('#ccMod').onclick=async()=>{try{
+const doc=await ccLoadDoc(ftSaved.n||'feuille de terrain',await ftSaved.b.arrayBuffer());
+CC.docs.push(doc);ccRenderList();toast('Modèle FT chargé')}
+catch(x){toast('Fichier illisible')}};
+$('#ccRst').onclick=()=>{CC.docs=[];CC.res=[];ccRenderList();
+$('#ccPairs').innerHTML='';$('#ccGlobal').hidden=true;$('#ccUnp').hidden=true;$('#ccErr').hidden=true;
+$('#ccCsv').hidden=true;$('#ccHtml').hidden=true};
+$('#ccGo').onclick=()=>{const e=$('#ccErr');e.hidden=true;
+try{const pairs=CC._pairs||[];
+if(!pairs.length)throw new Error('aucune paire rapport ↔ feuille de terrain disponible');
+CC.res=pairs.map(({r,f})=>{
+const rows=CC_CMP.map(([donnee,kr,kf,rule,note])=>{
+const vr=ccG(r,kr),vf=ccG(f,kf);
+const verdict=(kr.startsWith('annexe:')||kr.startsWith('tableau:'))&&!vr&&!(kr in r.fields)
+?{v:'abs',com:'Absent du rapport (annexe ou tableau non trouvé)'}:ccRow(rule,vr,vf);
+return{donnee,kr,kf,vr,vf,rule,note,verdict}});
+const s={ok:0,eq:0,ko:0,abs:0};
+for(const x of rows){if(x.verdict.v==='ok')s.ok++;else if(x.verdict.v==='eq')s.eq++;else if(x.verdict.v==='ko')s.ko++;else s.abs++}
+return{r,f,rows,s}});
+ccResults();toast(CC.res.length+' paire(s) comparée(s)')}
+catch(x){e.hidden=false;e.textContent='Erreur : '+(x&&x.message||x)}};
+$('#ccCsv').onclick=()=>{if(!CC.res.length)return;
+dl('\uFEFF'+CC.res.map(ccPairCsv).join('\r\n'),'comparatif-global.csv','text/csv;charset=utf-8')};
+$('#ccHtml').onclick=()=>{if(!CC.res.length)return;
+let html='<!doctype html><html lang="fr"><meta charset="utf-8"><title>Comparatif rapport ↔ feuille de terrain</title>'+
+'<style>body{font:14px/1.6 system-ui;max-width:1100px;margin:24px auto;padding:0 16px;color:#0f172a}'+
+'h1{font-size:20px}h2{font-size:16px;margin-top:28px}'+
+'table{width:100%;border-collapse:collapse;font-size:12.5px}th{background:#0f172a;color:#fff;text-align:left;padding:7px}td{padding:6px 8px;border-top:1px solid #e2e8f0;vertical-align:top}'+
+'.ok{color:#15803d;font-weight:700}.ko{color:#b91c1c;font-weight:700}.eq{color:#b45309;font-weight:700}.abs{color:#64748b}</style>'+
+'<h1>Comparatif Rapport ↔ Feuille de terrain</h1>';
+for(const p of CC.res){html+='<h2>Rapport '+esc(ccG(p.r,'NUMERO')||'')+' — '+esc(p.r.name)+' ↔ '+esc(p.f.name)+'</h2>'+
+'<p>✔ '+p.s.ok+' identiques · ≈ '+p.s.eq+' à vérifier · ✗ '+p.s.ko+' écarts</p>'+
+'<table><tr><th>Donnée</th><th>Rapport</th><th>Feuille (brute)</th><th>Verdict</th><th>Commentaire</th></tr>'+
+p.rows.map(x=>'<tr><td>'+esc(x.donnee)+'<br/><small style="color:#64748b">'+esc(x.kr)+' ↔ '+esc(x.kf)+'</small></td><td>'+esc(x.vr||'—')+'</td><td>'+esc(x.vf||'—')+'</td><td class="'+x.verdict.v+'">'+(CC_VL[x.verdict.v]||'')+'</td><td>'+esc([x.verdict.com,x.note].filter(Boolean).join(' · '))+'</td></tr>').join('')+'</table>'}
+dl(html+'</body></html>','comparatif-global.html','text/html')}}
+// paramPage() : page « Paramètres » (v246) : regroupe Divers sauvegarde et Listes déroulantes.
+function paramPage(){cur=null;muClr();$('#back').hidden=false;$('#back').onclick=menu;$('#ttl').textContent='Paramètres';$('#st').textContent='';
+$('#app').innerHTML=`<div class="menu">
+<button id="pdv">Divers sauvegarde</button>
+<button id="pls">Listes déroulantes</button>
+<button id="pde">Dossier d'export (Liste déroulante)</button><button id="pdw">Dossier d'export (Sauvegarde Feuille Terrain)</button><button id="pdwv">Dossier Word Vierge</button><button id="pdbd">BD de données client</button></div><p id="pdn" style="color:var(--mut);margin:6px 0 0"></p>`;
+$('#pdv').onclick=divPage;$('#pls').onclick=listes;
+$('#pde').onclick=async()=>{const h=await pickDir(true);try{toast(h?'Exports (xlsx, csv, word) enregistrés dans « '+h.name+' »':'Sélection impossible ici : exports via Téléchargements')}catch(x){}}
+$('#pdw').onclick=async()=>{let fo='';try{fo=((JSON.parse(localStorage.getItem('saisie_liens')||'{}').d)||'').trim()}catch(x){}
+const h=await pickWordDir(fo,true);try{toast(h?'Rapports Word enregistrés dans « '+h.name+' »':'Sélection impossible ici : rapports Word via Téléchargements')}catch(x){}}
+$('#pdwv').onclick=async()=>{const h=await pickWordDirV(true);try{toast(h?'Modèles Word vierges lus dans « '+h.name+' » (utilisés par le bouton Rapport Word)':'Sélection impossible ici : modèle via dossier « fichiers word FT vierge » ou choix manuel')}catch(x){}}
+$('#pdbd').onclick=async()=>{const h=await pickDirBD(true);try{toast(h?'BD de données client enregistrée dans « '+h.name+' » (utilisée par le bouton Exporter en XLSX)':'Sélection impossible ici : exports via Téléchargements')}catch(x){}}
+try{const dn=JSON.parse(localStorage.getItem('saisie_dirn')||'{}');$('#pdn').textContent='Mémorisé — Dossier Sauvegarde Liste déroulante : '+(dn.dir||'aucun')+' / Dossier Sauvegarde Feuille de Terrain : '+(dn.dirw||'aucun')+' / Dossier Word Vierge : '+(dn.dirwv||'aucun')+' / BD de données client : '+(dn.dirbd||'aucun')}catch(x){}}
+// photoPick() : choix de la saisie dont on veut voir les photos.
+async function photoPick(){cur=null;muClr();$('#back').hidden=false;$('#back').onclick=menu;$('#ttl').textContent='Photos — choisir une saisie';$('#st').textContent='';
+const rs=[...R].sort(byName);
+$('#app').innerHTML=rs.length?rs.map(r=>`<button class="item" data-pid="${r.id}"><b>${esc(title(r))}</b><span>Chargement…</span></button>`).join(''):'<p class="empty">Aucune saisie. Créez d’abord une saisie depuis le menu.</p>';
+if(rs.length)await Promise.all(rs.map(async r=>{const a=await photos(r.id).catch(()=>[]);const s=document.querySelector('[data-pid="'+r.id+'"] span');if(s)s.textContent=a.length+' photo(s)'}));
+document.querySelectorAll('[data-pid]').forEach(b=>b.onclick=()=>photoOne(b.dataset.pid))}
+// photoOne(id) : album photo d'une saisie (ajout, suppression, partage).
+async function photoOne(id){const r=R.find(x=>x.id===id);if(!r)return photoPick();cur=null;muClr();$('#back').hidden=false;$('#back').onclick=photoPick;$('#ttl').textContent='Photos — '+(ref(r)||title(r));$('#st').textContent='';
+$('#app').innerHTML=`<div class="row"><button class="p" id="poc">Prendre une photo</button><button id="pog">Ajouter depuis la galerie</button><button id="posh">Partager / télécharger</button></div><input id="pof1" type="file" accept="image/*" capture="environment" hidden><input id="pof2" type="file" accept="image/*" multiple hidden><div class="ph" id="pop"></div>`;
+const ren=async()=>{muClr();const a=(await photos(id).catch(()=>[])).sort((x,y)=>x.t-y.t);$('#pop').innerHTML=a.length?'':'<p class="empty">Aucune photo pour cette saisie.</p>';
+a.forEach(p=>{const u=URL.createObjectURL(p.b);mu.push(u);const d=document.createElement('div');
+d.innerHTML=`<img src="${u}" alt="Photo"><button class="d" aria-label="Supprimer la photo">×</button>`;
+d.querySelector('img').onclick=()=>window.open(u);
+d.querySelector('button').onclick=async()=>{if(await ask('Supprimer cette photo ?')){await delPhoto(p.id);ren()}};
+$('#pop').append(d)})};
+ren();
+$('#poc').onclick=()=>$('#pof1').click();$('#pog').onclick=()=>$('#pof2').click();
+const add=async e=>{for(const f of e.target.files){try{await putPhoto({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),rid:id,t:Date.now(),b:await shrink(f)})}catch(x){toast('Photo illisible')}}e.target.value='';ren()};
+$('#pof1').onchange=add;$('#pof2').onchange=add;
+$('#posh').onclick=async()=>{const a=await photos(id).catch(()=>[]);if(!a.length)return toast('Aucune photo');
+const im=(r.v['2.4']||'').trim().replace(/[^\w\-]+/g,'_'),n=im||(ref(r)||title(r)).replace(/[^\w\-]+/g,'_');
+const fs=a.map((p,i)=>new File([p.b],n+(a.length>1?'-'+String.fromCharCode(97+i):'')+'.jpg',{type:'image/jpeg'}));
+if(mob()&&navigator.canShare&&navigator.canShare({files:fs}))navigator.share({files:fs}).catch(()=>{});
+else dl(zip(await Promise.all(fs.map(async f=>({name:f.name,data:new Uint8Array(await f.arrayBuffer())})))),stem([r])+'_photos.zip','application/zip')}}
+// ═══ liens() : PAGE « LIENS » (v219) ═══
+//     Lien du fichier Word « Feuille de travaille » : texte collé (cloud/réseau)
+//     ou fichier récupéré sur l'appareil (gardé dans l'app, retéléchargeable).
+function liens(){cur=null;muClr();$('#back').hidden=false;$('#back').onclick=menu;$('#ttl').textContent='Liens';$('#st').textContent='';renderL()}
+async function renderL(){const L1=JSON.parse(localStorage.getItem('saisie_liens')||'{}');
+const a=(await photos('liens').catch(()=>[])),f=a[0];
+$('#app').innerHTML=`<div class="grp">Lien du fichier word Feuille de travaille</div>
+<p style="color:var(--mut);margin:8px 0">Appuyez sur « Récupérer » pour choisir le fichier Word sur votre appareil : son nom s’affiche dans la case (chemin modifiable à la main) et le fichier est gardé dans l’app — il servira de modèle par défaut pour le bouton « Rapport Word » des saisies. Vous pouvez aussi coller directement un lien ou un chemin.</p>
+<div class="row"><input id="lkw" placeholder="Lien du fichier (https://…)" value="${esc(L1.w||'')}"><button id="lkg">Ouvrir</button></div>
+<div class="row"><button class="p" id="lkp">Récupérer</button>${f?`<button id="lkd">Télécharger « ${esc(f.n||'feuille de travail')} »</button><button class="d" id="lkx">Retirer</button>`:''}</div>
+<input id="lki" type="file" accept=".docx" hidden>
+<div class="grp" style="margin-top:14px">Lien dossier sauvegarde word</div>
+<p style="color:var(--mut);margin:8px 0">Appuyez sur « Récupérer » pour choisir le dossier de sauvegarde des fichiers word : son nom s’affiche dans la case (modifiable à la main). Vous pouvez aussi coller directement un chemin ou un nom de dossier.</p>
+<div class="row"><input id="lkd1" placeholder="Chemin ou nom du dossier" value="${esc(L1.d||'')}"><button class="p" id="lkp2">Récupérer</button></div>
+<input id="lki2" type="file" webkitdirectory multiple hidden>`;
+$('#lkd1').oninput=e=>{const o=JSON.parse(localStorage.getItem('saisie_liens')||'{}');o.d=e.target.value;try{localStorage.setItem('saisie_liens',JSON.stringify(o))}catch(x){}};
+$('#lkp2').onclick=()=>$('#lki2').click();
+$('#lki2').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+const p=f.webkitRelativePath||f.name,d=(p.split('/')[0])||f.name;
+const o=JSON.parse(localStorage.getItem('saisie_liens')||'{}');o.d=d;try{localStorage.setItem('saisie_liens',JSON.stringify(o))}catch(x){}
+renderL();toast('Dossier enregistré : '+d)};
+$('#lkw').oninput=e=>{const o=JSON.parse(localStorage.getItem('saisie_liens')||'{}');o.w=e.target.value;try{localStorage.setItem('saisie_liens',JSON.stringify(o))}catch(x){}};
+$('#lkg').onclick=()=>{const u=($('#lkw').value||'').trim();if(!u)return toast('Aucun lien saisi');window.open(/^https?:/i.test(u)?u:'//'+u)};
+$('#lkp').onclick=()=>$('#lki').click();
+$('#lki').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+try{await putPhoto({id:'liensW',rid:'liens',t:Date.now(),b:f,n:f.name})}catch(x){return toast('Fichier illisible')}
+const o=JSON.parse(localStorage.getItem('saisie_liens')||'{}');o.w=f.name;try{localStorage.setItem('saisie_liens',JSON.stringify(o))}catch(x){}
+e.target.value='';renderL();toast('Fichier enregistré : '+f.name)};
+if(f){$('#lkd').onclick=async()=>{try{dl(await f.b.arrayBuffer(),f.n||'feuille_de_travail.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document')}catch(x){toast('Erreur de téléchargement')}};
+$('#lkx').onclick=async()=>{if(await ask('Retirer ce fichier ?')){await delPhoto(f.id);const o=JSON.parse(localStorage.getItem('saisie_liens')||'{}');o.w='';try{localStorage.setItem('saisie_liens',JSON.stringify(o))}catch(x){}};renderL()}}}
+// ═══ list() : ÉCRAN D'ACCUEIL ═══
+//     Affiche les boutons (nouvelle saisie, export XLSX, import, pages annexes,
+//     réinitialisation) et la liste des fiches existantes, triées par date.
+function list(){
+cur=null;$('#back').hidden=false;$('#back').onclick=menu;$('#ttl').textContent='Saisie';$('#st').textContent='version saisie-v275';
+$('#app').innerHTML=`<div class="row"><button class="p" id="new">Nouvelle saisie</button><button id="xl">Exporter en XLSX</button><button id="imxs">Importer un fichier Excel (XLSX)</button></div>
+<div class="row"><button id="ph">Photo</button><button id="pc">Position capteur</button></div>
+<div class="row"><button class="d" id="wz">Réinitialiser (tout supprimer)</button><input id="imxsf" type="file" accept=".xlsx" hidden></div>
+<div class="srch"><input id="lq" type="search" placeholder="🔍 Rechercher : n° rapport, désignation, immo, client, site…" autocomplete="off" aria-label="Rechercher une saisie">
+<select id="ltri" aria-label="Ordre de tri"><option value="n">Tri : nom A→Z</option><option value="nd">Tri : nom Z→A</option><option value="d">Tri : date 1→9</option><option value="dd">Tri : date 9→1</option></select>
+<span id="lcount" style="font-size:13px;color:var(--mut)"></span></div>
+<div id="llist"></div>`;
+// lRender : (re)affiche la partie liste selon recherche + tri, sans toucher aux boutons.
+//     Bouton vert = fiche complète avec photos ; orange = il ne manque que
+//     la phase finale (Enregistrement, Résultat ou photos).
+let lSeq=0;
+const lRender=()=>{
+const my=++lSeq,q=lqN($('#lq').value),mode=lSortMode();
+const rs=[...R].filter(r=>lqMatch(r,q)).sort(lCmp[mode]);
+$('#llist').innerHTML=rs.length?rs.map(r=>`<button class="item${ficheDone(r)?' st-ok':''}" data-id="${r.id}"><b>${esc(title(r))}</b><span>Modifiée le ${new Date(r.t).toLocaleString('fr-FR')}</span></button>`).join(''):
+(R.length?'<p class="empty">Aucune saisie ne correspond à la recherche.</p>':'<p class="empty">Aucune saisie. Appuyez sur « Nouvelle saisie » pour commencer.</p>');
+document.querySelectorAll('#llist .item').forEach(b=>b.onclick=()=>form(b.dataset.id));
+$('#lcount').textContent=R.length?(rs.length===R.length?R.length+(R.length>1?' saisies':' saisie'):rs.length+' / '+R.length):'';
+// statut (asynchrone) : ajuste la couleur du bouton et le libellé selon les
+//     photos et les onglets Enregistrement / Résultat.
+rs.filter(r=>ficheDone(r,['15','rz'])).forEach(async r=>{const a=await photos(r.id).catch(()=>[]);
+if(my!==lSeq)return;const b=document.querySelector('#llist .item[data-id="'+r.id+'"]');if(!b)return;
+const st=ficheStat(r,a.length);
+b.classList.remove('st-ok','st-warn');if(st)b.classList.add(st==='ok'?'st-ok':'st-warn');
+const s=b.querySelector('span');if(s&&st)s.textContent+=' · '+(st==='ok'?'✔ complète':ficheWarn(r,a.length))})};
+$('#new').onclick=()=>{const r={id:Date.now().toString(36),t:Date.now(),v:{'3.5':'Aucun','15.10':'','17.1':'10%'}};R.push(r);save();form(r.id)};
+$('#xl').onclick=exportXlsx;$('#ph').onclick=photoPick;$('#pc').onclick=posPage;
+$('#imxs').onclick=()=>$('#imxsf').click();
+$('#wz').onclick=async()=>{if(!R.length)return toast('Aucune saisie à supprimer');
+const c=await new Promise(res=>{const d=document.createElement('div');d.className='ov';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+d.innerHTML=`<div class="bx"><p style="margin:0 0 12px"><b>Supprimer toutes les saisies ?</b><br>Il est conseillé d’exporter vos données (XLSX) avant la suppression.</p><div class="row"><button class="d" id="wx">Exporter puis supprimer</button><button class="d" id="wo">Supprimer sans export</button><button class="p" id="wn">Annuler</button></div></div>`;
+document.body.append(d);const f=v=>{d.remove();res(v)};d.querySelector('#wx').onclick=()=>f('x');d.querySelector('#wo').onclick=()=>f('o');d.querySelector('#wn').onclick=()=>f(null);d.onclick=e=>{if(e.target===d)f(null)};d.querySelector('#wn').focus()});
+if(!c)return;
+if(c==='x')exportXlsx();
+await Promise.allSettled(R.map(r=>photos(r.id).then(a=>a.forEach(p=>delPhoto(p.id))).catch(()=>{})));
+R=[];save();list();toast(c==='x'?'Export XLSX lancé, toutes les saisies ont été supprimées':'Toutes les saisies ont été supprimées')};
+$('#imxsf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let m;try{m=importSaisies(await readSheet(await f.arrayBuffer(),'saisies'))}catch(x){m='Fichier illisible (fichier .xlsx attendu)'}list();toast(m)};
+$('#lq').addEventListener('input',lRender);
+$('#ltri').value=lSortMode();
+$('#ltri').addEventListener('change',e=>{localStorage.setItem('saisie_tri',e.target.value);lRender()});
+lRender();
+}
+// norm(t) : normalise un texte (minuscules, sans accents ni ponctuation)
+//           pour comparer les en-têtes de fichiers importés sans se soucier de la casse.
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+// LH = en-têtes attendus du fichier Excel « Donnée récurrente » (export/import des listes).
+//     Chaque entrée : [libellé affiché, mots-clés reconnus à l'import].
+//     IMPORTANT : l'ordre doit rester identique à celui de LD (alignement colonnes/listes).
+const LH=[['Opérateur','operateur techniciens'],['Thermomètre étalon','thermometreetalon etalon'],['Valeur désiré','valeurdesire'],['Consigne','consignedesire consigne'],['EMT','emt'],['Affichage','affichage numeriqueanalogique'],['Désignation','designation'],['Référentiel','referentiel'],['Nb compartiment','nbcompartiment'],['Distance capteur','distancecapteur'],['Nb de capteur','nbdecapteur'],['Position sonde','positionsonde positionsondecaisson'],['Intervalle (s)','intervalle intervalles'],['Charge','charge'],['Expl charge','explcharge'],['Type perturbation','perturbation typeperturbation'],['Choix sonde 0/400°C','choixsonde intitulessondest'],['Résultat','resultat']];
+// CH = en-têtes du bloc « Centrales » du fichier Excel des listes.
+const CH=[['Identification centrale','identificationcentrale centrale'],['Certificat N°','certificatn certificat'],['Etalonné le','etalonnele datece'],['Sonde dépannée','sondedepannee'],['PC utilisé','pcutilise pc']];
+// isoD(v) : convertit une date JJ/MM/AAAA en ISO AAAA-MM-JJ (laisse inchangé sinon).
+const isoD=v=>{v=String(v||'').trim();const m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):v};
+// unzip(buf) : lit un fichier .xlsx/.zip en interne (décompresse les entrées deflate)
+//             et renvoie {nomDeFichier: async () => octets}.
+async function unzip(buf){const u=new Uint8Array(buf),dv=new DataView(buf),D=new TextDecoder(),out={};let e=u.length-22;
+while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('zip');
+const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);
+for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=D.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(ds,ds+cs);
+out[name]=async()=>m===0?raw:new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
+return out}
+// readSheet(buf, pref, strict) : extrait une feuille du fichier Excel en grille
+//     {name, grid} — grid = tableau de lignes de cellules (gère textes, dates, pourcentages).
+async function readSheet(buf,pref,strict){const g=await unzip(buf),D=new TextDecoder(),RL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+X=async n=>g[n]?new DOMParser().parseFromString(D.decode(await g[n]()),'text/xml'):null,
+wb=await X('xl/workbook.xml'),rl=await X('xl/_rels/workbook.xml.rels'),ssd=await X('xl/sharedStrings.xml'),std=await X('xl/styles.xml'),
+sh=[...wb.getElementsByTagName('sheet')].map(x=>({n:x.getAttribute('name'),id:x.getAttribute('r:id')||x.getAttributeNS(RL,'id')})),
+tg={};[...rl.getElementsByTagName('Relationship')].forEach(r=>tg[r.getAttribute('Id')]=r.getAttribute('Target'));
+const pr=pref&&sh.find(x=>new RegExp(pref).test(norm(x.n)));if(strict&&!pr)return null;const pick=pr||sh.find(x=>norm(x.n)==='donneerecurrente')||sh.find(x=>/recurrent/.test(norm(x.n)))||sh[0],t=tg[pick.id],path=t[0]==='/'?t.slice(1):'xl/'+t;
+const tx=el=>[...el.getElementsByTagName('t')].map(x=>x.textContent).join(''),
+ss=ssd?[...ssd.getElementsByTagName('si')].map(tx):[],nf={};
+if(std)[...std.getElementsByTagName('numFmt')].forEach(x=>nf[x.getAttribute('numFmtId')]=x.getAttribute('formatCode'));
+const xs=std&&std.getElementsByTagName('cellXfs')[0]?[...std.getElementsByTagName('cellXfs')[0].children].map(x=>+x.getAttribute('numFmtId')):[],
+kind=i=>{const id=xs[i],c=(nf[id]||'').replace(/"[^"]*"/g,'').replace(/\[[^\]]*\]/g,'');return id===9||id===10||/%/.test(c)?'p':((id>=14&&id<=22)||(id>=45&&id<=47)||/[dy]/i.test(c))?'d':''},
+sd=await X(path),grid=[];
+[...sd.getElementsByTagName('row')].forEach(r=>{const ri=+r.getAttribute('r')-1;[...r.getElementsByTagName('c')].forEach(c=>{
+const a=c.getAttribute('r').match(/^([A-Z]+)/)[1];let ci=0;for(const ch of a)ci=ci*26+ch.charCodeAt(0)-64;ci--;
+const ty=c.getAttribute('t'),vv=c.getElementsByTagName('v')[0],v=vv?vv.textContent:null;let o='';
+if(ty==='s'&&v!=null)o=ss[+v]||'';else if(ty==='inlineStr')o=tx(c);else if(ty==='str')o=v||'';
+else if(v!=null&&(!ty||ty==='n')){const n=parseFloat(v),k=kind(+c.getAttribute('s')||0);
+o=k==='p'?Math.round(n*10000)/100+'%':k==='d'?(n<1?(m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'))(Math.round(n*1440)):new Date(Math.round((n-25569)*864e5)).toISOString().slice(0,10)):String(Math.round(n*1e9)/1e9)}
+if(o!==''){(grid[ri]=grid[ri]||[])[ci]=String(o).trim()}})});
+return{name:pick.n,grid:grid.map(r=>r||[])}}
+// DHN : index des en-têtes « Sonde/Hygromètre - N° immo / N° CE / Date CE » du fichier Excel.
+const DHN={};DEVS.forEach(d=>['nimmo','nce','datece','pcutilise'].forEach((f,j)=>DHN[norm(d[0])+f]=[d[1],j]));
+// EH = en-têtes du bloc « Équipements » du fichier Excel (base des dimensions).
+const EH=[['N° immo','nimmo immo'],['Désignation équipement','designationeq designationequipement'],['Constructeur','constructeur fabricant'],['Type','type modele'],['N° série','nserie numeroserie'],['Largeur','largeur'],['Hauteur','hauteur'],['Profondeur','profondeur'],['Autre largeur','autrelargeur autreslargeur'],['Autre hauteur','autrehauteur autreshauteur'],['Autre profondeur','autreprofondeur autresprofondeur'],['Hauteur du liquide','hauteurliquide'],['Type de liquide','typeliquide'],['Largeur (2)','largeur2'],['Hauteur (2)','hauteur2'],['Profondeur (2)','profondeur2'],['Compartimenté ?','compartimente'],['Nb comparti','nbcomparti']];
+// eqFrom(grid) : extrait la base équipements depuis une grille Excel
+//                (exige Constructeur et Type pour accepter une ligne).
+function eqFrom(grid){const H=(grid&&grid[0])||[],ix=EH.map(x=>H.findIndex(h=>x[1].split(' ').includes(norm(h))));if(ix[2]<0||ix[3]<0)return null;
+const seen=new Set(),o=[];grid.slice(1).forEach(r=>{const a=ix.map(i=>i<0?'':(r[i]||'').trim());if(a[2]&&a[3]&&!seen.has(a[2]+'|'+a[3]+'|'+a[0])){seen.add(a[2]+'|'+a[3]+'|'+a[0]);o.push(a)}});return o}
+// importLists({name, grid}, eg) : importe le fichier Excel « Donnée récurrente ».
+//     Met à jour les listes (ST), les centrales, les appareils et la base équipements.
+//     Renvoie un message HTML récapitulant les listes mises à jour / colonnes ignorées.
+function importLists({name,grid},eg){const H=grid[0]||[],rows=grid.slice(1),ok=[],ign=[],ix={},dx={};
+H.forEach((h,c)=>{if(!h)return;const k=norm(h),i=LH.findIndex(x=>x[1].split(' ').includes(k)),j=CH.findIndex(x=>x[1].split(' ').includes(k)),li=LD.findIndex(x=>norm(x[0])===k);
+if(li>=0&&ix['L'+li]==null){ix['L'+li]=c;ok.push(LD[li][0])}
+else if(i>=0&&ix['l'+i]==null){ix['l'+i]=c;ok.push(LH[i][0])}else if(j>=0&&ix['c'+j]==null){ix['c'+j]=c;if(j===0)ok.push('Centrales')}else if(EH.some(x=>x[1].split(' ').includes(k))){}else if(DHN[k]){dx[DHN[k][0]+'.'+DHN[k][1]]=c}else if(k===norm('Choix sonde 0/400°C')){dx.t18=c}else if(k===norm('Choix sonde 0/250°C')){dx.t10=c}else if(k===norm('Choix sonde 0/400°C - N° immo')){dx.a18=c}else if(k===norm('Choix sonde 0/400°C - N° CE')){dx.b18=c}else if(k===norm('Choix sonde 0/400°C - Date CE')){dx.c18=c}else if(k===norm('Choix sonde 0/250°C - N° immo')){dx.a10=c}else if(k===norm('Choix sonde 0/250°C - N° CE')){dx.b10=c}else if(k===norm('Choix sonde 0/250°C - Date CE')){dx.c10=c}else ign.push(h)});
+LH.forEach((x,i)=>{const c=ix['l'+i];if(c==null||!LD[i])return;ST[LD[i][1][0]]=[...new Set(rows.map(r=>(r[c]||'').trim()).filter(Boolean))]});
+LD.forEach((x,i)=>{const c=ix['L'+i];if(c!=null)ST[x[1][0]]=[...new Set(rows.map(r=>(r[c]||'').trim()).filter(Boolean))]});
+if(ix.c0!=null){const o=new Map(),g=(r,j)=>ix['c'+j]==null?'':(r[ix['c'+j]]||'');
+rows.forEach(r=>{const im=g(r,0).trim();if(im&&!o.has(im))o.set(im,[im,g(r,1),isoD(g(r,2)),ix.c3!=null?g(r,3):((CE[im]||[])[3]||''),ix.c4!=null?g(r,4):((CE[im]||[])[4]||'')])});ST.cs=[...o.values()]}
+DEVS.forEach(([n,i])=>{if(dx[i+'.0']==null)return;const o=new Map(),g=j=>dx[i+'.'+j]==null?'':null;
+rows.forEach(r=>{const im=(r[dx[i+'.0']]||'').trim();if(im&&!o.has(im))o.set(im,[im,dx[i+'.1']==null?'':(r[dx[i+'.1']]||'').trim(),dx[i+'.2']==null?'':isoD(r[dx[i+'.2']]),(i===10&&dx[i+'.3']!=null)?(r[dx[i+'.3']]||'').trim():''])});ST['dv'+i]=[...o.values()];ok.push(n+' ('+o.size+')')});
+[['t18','18t','0/400°C'],['t10','10t','0/250°C']].forEach(([p,id,lb])=>{if(dx[p]!=null){const ls=rows.map(r=>(r[dx[p]]||'').trim()).filter(Boolean);if(ls.length){ST[id]=ls;ok.push('Choix sonde '+lb+' ('+ls.length+')')}}});
+[['18','0/400°C','a18','b18','c18'],['10','0/250°C','a10','b10','c10']].forEach(([id,lb,pa,pb,pc])=>{if(dx[pa]==null)return;const o=new Map();rows.forEach(r=>{const im=(r[dx[pa]]||'').trim();if(im&&!o.has(im))o.set(im,[im,dx[pb]!=null?(r[dx[pb]]||'').trim():'',dx[pc]!=null?fd(r[dx[pc]]||''):''])});const ls=[...o.values()].map(p=>{const f=[p[0]||'',p[1]||'',p[2]||''];while(f.length>1&&!f[f.length-1])f.pop();return f.join(' ; ')});if(ls.length){ST[id==='18'?'18t':'10t']=ls;ok.push('Choix sonde '+lb+' ('+ls.length+')')}});
+const eq=eqFrom(eg?eg.grid:grid);if(eq&&eq.length){ST.eq=eq;ok.push('Équipements ('+eq.length+')')}
+const q=t=>esc(t);
+return ok.length?`<b>Fichier lu (feuille « ${q(name)} »).</b> Listes mises à jour : ${q(ok.join(', '))}.`+(ign.length?` Colonnes ignorées : ${q([...new Set(ign)].join(', '))}.`:''):`Aucune colonne reconnue dans la feuille « ${q(name)} ». En-têtes attendus : ${q(LH.map(x=>x[0]).concat(CH.map(x=>x[0])).join(', '))}.`}
+// fd(date) : convertit une date ISO (AAAA-MM-JJ) en JJ/MM/AAAA, sinon laisse telle quelle.
+const fd=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split('-').reverse().join('/'):d;
+// exportListes() : génère le fichier Excel « listes-deroulantes.xlsx »
+//                 contenant toutes les listes, centrales, équipements et appareils.
+function exportListes(){const H=[...LD.map(x=>x[0]),...CH.map(x=>x[0]),...EH.map(x=>x[0]),...DEVS.flatMap(d=>['N° immo','N° CE','Date CE'].concat(d[1]===10?['PC utilisé']:[]).map(f=>d[0]+' - '+f)),'Choix sonde 0/400°C - N° immo','Choix sonde 0/400°C - N° CE','Choix sonde 0/400°C - Date CE','Choix sonde 0/250°C - N° immo','Choix sonde 0/250°C - N° CE','Choix sonde 0/250°C - Date CE'],T=[...LD.map(()=>''),'','','d','','',...EH.map(()=>''),...DEVS.flatMap(d=>d[1]===10?['','','d','']:['','','d']),'','','d','','','d'],cols=LD.map(x=>L[x[1][0]]),
+t18l=ST['18t']||L['18t']||[],t10l=ST['10t']||L['10t']||[],n=Math.max(...cols.map(c=>c.length),cs.length,EQ.length,...DEVS.map(d=>(ST['dv'+d[1]]||[]).length),t18l.length,t10l.length),data=[];
+const p18=t=>{const p=String(t||'').split(';');return [0,1,2].map(j=>fd((p[j]||'').trim()))},p10=t=>{const p=String(t||'').split(';');return [0,1,2].map(j=>fd((p[j]||'').trim()))};
+for(let i=0;i<n;i++)data.push([...cols.map(c=>c[i]||''),...(cs[i]?[cs[i][0],cs[i][1],cs[i][2],cs[i][3]||'',cs[i][4]||'']:['','','','','']),...Array.from({length:18},(_,j)=>(EQ[i]&&EQ[i][j]!==undefined?EQ[i][j]:'')),...DEVS.flatMap(d=>{const rr=(ST['dv'+d[1]]||[])[i],nv=d[1]===10?4:3;return Array.from({length:nv},(_,j)=>(rr&&rr[j]!==undefined?rr[j]:''))}),...p18(t18l[i]),...p10(t10l[i])]);
+dl(xbook(H,T,data,'Donnée récurrente'),'listes-deroulantes.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
+// importSaisies({grid}) : importe un fichier XLSX exporté par l'app (feuille « saisies »).
+//     Identifie les colonnes par leur en-tête (KM), ignore les doublons déjà présents,
+//     renvoie un message du type « N saisie(s) importée(s) ».
+function importSaisies({grid}){const KM={};S.forEach((g,i)=>g[1].forEach((f,j)=>{const p=f.split('|');const kk=p[2]||((g[2]||i)+'.'+j);const ck=COP[kk]||kk;KM[norm(g[0]+' - '+p[0])]=[ck.indexOf('G.')===0?'':ck,p[1]||'']}));
+KM[norm('Enregistrement - Compartimenté ?')]=['3.3','y'];KM[norm('Dimension - Volume de travail')]=['17.2','n'];KM[norm('Capteur - Volume de travail (m³)')]=['17.2','n'];KM[norm('Capteur - Volume de travail')]=['17.2','n'];
+KM[norm('Dimension - Référentiel')]=['17.0',''];KM[norm('Dimension - Distance capteur')]=['17.1','n'];KM[norm('Dimension - Nb de capteur')]=['17.4','n'];KM[norm('Capteur - Nb de capteur')]=['17.4','n'];
+KM[norm('°C - Consigne réglée')]=['6.1',''];KM[norm('% HR - Consigne réglée')]=['7.1',''];
+CHKORD.forEach(i=>{KM[norm('Vérifications - '+CHK[i])]=['ch.'+i,'']});KM[norm('Vérifications - T 150°C')]=['ch.0',''];
+KM[norm('Autres dimension - Largeur')]=['3.6','n'];KM[norm('Autres dimension - Hauteur')]=['3.7','n'];KM[norm('Autres dimension - Profondeur')]=['3.8','n'];
+KM[norm('Liquide - Hauteur du liquide')]=['3.12','n'];KM[norm('Liquide - Hauteur')]=['3.12','n'];KM[norm('Liquide - Type de liquide')]=['3.13',''];KM[norm('Liquide - Type')]=['3.13',''];
+KM[norm('Dimension - Largeur (autre dimension)')]=['3.6','n'];KM[norm('Dimension - Hauteur (autre dimension)')]=['3.7','n'];KM[norm('Dimension - Profondeur (autre dimension)')]=['3.8','n'];
+KM[norm('Info client - Date')]=['0.1','d'];KM[norm('Info client - N° de dossier')]=['0.2',''];KM[norm('Info client - N° rapport')]=['0.3',''];
+['Tps récupération','','Tps rétablissement','','Type perturbation','','Durée perturbation','','Heure de fin','t','Temps de palier','','Temps de transition',''].forEach((f,i)=>{if(f)KM[norm('Enregistrement - '+f)]=['16.'+Math.floor(i/2),f==='t'?'t':'']});for(let z=0;z<11;z++)KM[norm('Choix sonde 0/400°C - Sonde '+(z+1)+' (n°)')]=['19.'+z,''];
+const KMO=["Info client|Client|1.0|","Info client|Site ou service|1.1|","Info installation|Désignation|2.0|","Info installation|Constructeur|2.1|","Info installation|Type|2.2|","Info installation|N° série|2.3|","Info installation|N°immo|2.4|","Dimension|Largeur (principale)|3.0|n","Dimension|Hauteur (principale)|3.1|n","Dimension|Profondeur (principale)|3.2|n","Dimension|Compartimenté ?|3.3|y","Dimension|Nb compartiment|3.4|n","Dimension|Caisson / Liquide|3.5|","Dimension|Largeur (1)|3.6|n","Dimension|Hauteur (1)|3.7|n","Dimension|Profondeur (1)|3.8|n","Dimension|Largeur (2)|3.9|n","Dimension|Hauteur (2)|3.10|n","Dimension|Profondeur (2)|3.11|n","Dimension|Hauteur du liquide|3.12|n","Dimension|Type de liquide|3.13|","Capteur|Référentiel|17.0|","Capteur|Distance capteur|17.1|n","Capteur|Volume de travail (m³) capteur 10%|17.2|n","Capteur|Volume de travail (m³) capteur à 5cm|17.3|","Capteur|Nb de capteur|17.4|n","Capteur|Position sonde|17.5|","°C|Valeur désiré|6.0|","°C|Consigne|6.1|","°C|EMT|6.2|","°C|Affichage|6.3|","°C|Min|6.4|","°C|Max|6.5|","°C|Min indicateur|6.4|","°C|Max indicateur|6.5|","°C|Indicateur|6.6|","% HR|Valeur désiré|7.0|","% HR|Consigne|7.1|","% HR|EMT|7.2|","% HR|Min|7.3|","% HR|Max|7.4|","% HR|Min indicateur|7.3|","% HR|Max indicateur|7.4|","% HR|Indicateur|7.5|","Centrale n°1|N° immo|8.0|","Centrale n°1|N° CE|8.1|","Centrale n°1|Date CE|8.2|d","Centrale n°1|Sonde dépannée|8.3|","Centrale n°1|PC utilisé|8.4|","Centrale n°2|N° immo|9.0|","Centrale n°2|N° CE|9.1|","Centrale n°2|Date CE|9.2|d","Centrale n°2|Sonde dépannée|9.3|","Centrale n°2|PC utilisé|9.4|","Sonde 0/250°C|N° immo|10.0|","Sonde 0/250°C|N° CE|10.1|","Sonde 0/250°C|Date CE|10.2|d","Sonde 0/250°C|PC utilisé|10.3|","Sonde 0/400°C|N° immo|11.0|","Sonde 0/400°C|N° CE|11.1|","Sonde 0/400°C|Date CE|11.2|d","Hygromètre|N° immo|12.0|","Hygromètre|N° CE|12.1|","Hygromètre|Date CE|12.2|d","T Amb (°C)|Début|13.0|","T Amb (°C)|Fin|13.1|","T Amb (°C)|Température début d'acquisition|13.0|","T Amb (°C)|Température de fin d'acquisition|13.1|","T Amb (°C)|Thermomètre|13.2|","T Amb (°C)|Moyenne|13.3|","Hygrométrie (%Hr)|Début|14.0|","Hygrométrie (%Hr)|Fin|14.1|","Hygrométrie (%Hr)|Hygrométrie début d'acquisition|14.0|","Hygrométrie (%Hr)|Hygrométrie de fin d'acquisition|14.1|","Hygrométrie (%Hr)|Hygromètre|14.2|","Hygrométrie (%Hr)|Moyenne|14.3|","Enregistrement|Résultat|15.10|","Choix sonde 0/400°C|Sonde 1|18.0|b","Choix sonde 0/400°C|Sonde 2|18.1|b","Choix sonde 0/400°C|Sonde 3|18.2|b","Choix sonde 0/400°C|Sonde 4|18.3|b","Choix sonde 0/400°C|Sonde 5|18.4|b","Choix sonde 0/400°C|Sonde 6|18.5|b","Choix sonde 0/400°C|Sonde 7|18.6|b","Choix sonde 0/400°C|Sonde 8|18.7|b","Choix sonde 0/400°C|Sonde 9|18.8|b","Choix sonde 0/400°C|Sonde 10|18.9|b","Choix sonde 0/400°C|Sonde 11|18.10|b","Choix sonde 0/400°C|Sonde 12|18.11|b","Choix sonde 0/400°C|Sonde 13|18.12|b","Choix sonde 0/400°C|Sonde 14|18.13|b","Choix sonde 0/400°C|Sonde 15|18.14|b","Choix sonde 0/400°C|Sonde 16|18.15|b","Choix sonde 0/250°C|Sonde 1|20.0|b","Choix sonde 0/250°C|Sonde 2|20.1|b","Choix sonde 0/250°C|Sonde 3|20.2|b","Choix sonde 0/250°C|Sonde 4|20.3|b","Choix sonde 0/250°C|Sonde 5|20.4|b","Choix sonde 0/250°C|Sonde 6|20.5|b","Choix sonde 0/250°C|Sonde 7|20.6|b","Choix sonde 0/250°C|Sonde 8|20.7|b","Choix sonde 0/250°C|Sonde 9|20.8|b","Choix sonde 0/250°C|Sonde 10|20.9|b","Choix sonde 0/250°C|Sonde 11|20.10|b","Choix sonde 0/250°C|Sonde 12|20.11|b","Choix sonde 0/250°C|Sonde 13|20.12|b","Choix sonde 0/250°C|Sonde 14|20.13|b","Choix sonde 0/250°C|Sonde 15|20.14|b","Choix sonde 0/250°C|Sonde 16|20.15|b"];KMO.forEach(x=>{const a=x.split('|');KM[norm(a[0]+' - '+a[1])]=[a[2]||'',a[3]||'']});
+const cm=[];(grid[0]||[]).forEach((h,c)=>{const m=KM[norm(h)];if(m&&m[0])cm.push([c,...m])});
+if(!cm.length)return'Aucune colonne reconnue : utilisez un fichier exporté par l’app';
+const sig=v=>JSON.stringify(Object.keys(v).sort().map(k=>[k,v[k]])),have=new Set(R.map(r=>sig(r.v)));let a=0,b=0;
+grid.slice(1).forEach(r=>{const v={};cm.forEach(([c,k,t])=>{let x=(r[c]||'').trim();if(x==='')return;if(t==='d')x=isoD(x);if(t==='y'||t==='o'||k==='15.7'){const xl=x.toLowerCase();if(xl==='oui'||xl==='non')x=xl==='oui'?'Oui':'Non'}v[k]=x});
+if(!Object.keys(v).length)return;if(have.has(sig(v))){b++;return}have.add(sig(v));R.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:Date.now()+a,v});a++});
+save();return a+' saisie(s) importée(s)'+(b?', '+b+' déjà présente(s)':'')}
+// ncapC() : met à jour « Nb de capteur » (17.4) selon le nombre de compartiments (3.4) :
+//           1 compartiment = 10 capteurs, sinon 6 + nb.
+function ncapC(){const nb=parseFloat(String(cur.v['3.4']||'').replace(',','.'));const v=!(nb>=2)?'':nb===2?'10':String(6+nb);
+cur.v['17.4']=v;
+const qi=document.querySelector('[data-k="17.4"]');if(qi)qi.value=v;
+const si=document.querySelector('[data-sel="17.4"]');if(si){si.value=v;if(qi)qi.hidden=true}save()}
+// posPage() : page « Position capteur » (photos d'aide au positionnement des capteurs).
+function posPage(){galleryPage('pos','Position des capteurs','Photos d’aide au positionnement des capteurs (5, 9 ou 15 selon le volume de travail). Appuyez sur une photo pour l’agrandir.')}
+// divPage() : page « Divers sauvegarde » (photos/documents divers + outils d'export).
+function divPage(){galleryPage('div','Divers sauvegarde','Photos et documents divers sauvegardés ici. Appuyez sur une photo pour l’agrandir.',1)}
+// galleryPage(rid, ttl, desc, tools) : page générique d'albums photos.
+//     rid = 'pos' ou 'div' ; tools = 1 pour afficher les boutons CSV/JSON/ZIP.
+//     Contient l'ajout de photos (Position capteur uniquement), la grille et la suppression.
+function galleryPage(rid,ttl,desc,tools){cur=null;$('#back').hidden=false;$('#back').onclick=list;$('#ttl').textContent=ttl;$('#st').textContent='';let pu=[];
+$('#app').innerHTML=`${tools?'<div class="row"><button id="dvc">Export en CSV</button><button id="dvj">Sauvegarde JSON</button><button id="dvi">Importer sauvegarde</button><button id="dvz">Exporter tout (ZIP)</button><button id="dvr">Réparer décalage Enregistrement</button><input id="dvif" type="file" accept=".json" hidden></div>':''}${rid==='pos'?'<div class="row"><button class="p" id="pca">Ajouter des photos</button><input id="pcf" type="file" accept="image/*" multiple hidden></div>':''}
+<p style="color:var(--mut)">${desc}</p><div class="ph" id="pcp"></div>`;
+if(tools){$('#dvc').onclick=exportCsv;
+$('#dvj').onclick=()=>{if(!R.length)return toast('Rien à exporter');dl(JSON.stringify(R.map(r=>({...r,ref:ref(r),s:+(localStorage.getItem('saisie_schema')||21)})),null,1),stem()+'.json','application/json')};
+$('#dvi').onclick=()=>$('#dvif').click();
+$('#dvr').onclick=()=>{if(!R.length)return toast('Aucune saisie à réparer');
+const inv={'15.6':'15.5','15.7':'15.6','15.8':'15.7','15.9':'15.8'};
+try{dl(JSON.stringify(R.map(r=>({...r,ref:ref(r),s:+(localStorage.getItem('saisie_schema')||21)})),null,1),'sauvegarde-avant-reparation.json','application/json')}catch(x){}
+R.forEach(r=>{const o=r.v,n={};Object.keys(o).forEach(k=>{n[inv[k]||k]=o[k]});r.v=n});
+const t8=(ST['15.8']||[]).map(z=>String(z??'').trim().toLowerCase());
+if(Array.isArray(ST['15.8'])&&t8.length&&t8.every(z=>!z||z==='oui'||z==='non')){const ni={};Object.keys(ST).forEach(k=>{ni[inv[k]||k]=ST[k]});ST=ni;}
+try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}
+save();list();toast('Décalage Enregistrement réparé sur '+R.length+' saisie(s) — sauvegarde téléchargée avant réparation')};
+$('#dvz').onclick=exportAll;
+$('#dvif').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());const ids=new Set(R.map(r=>r.id));const mdz=v=>!!v&&(Object.keys(v).some(k=>/^1[67]\./.test(k))||'3.10'in v||'3.12'in v||'3.13'in v);
+const isMod=v=>{if(!v)return true;const ks=Object.keys(v);if(ks.some(k=>/^0\./.test(k)||/^1[6-9]\./.test(k))||'3.10'in v||'3.12'in v||'3.13'in v||'15.9'in v)return true;if(ks.some(k=>/^1\./.test(k)||/^4\./.test(k)||/^5\./.test(k)||/^15\.1[0-5]/.test(k)))return false;return true};
+a.forEach(r=>{if(r&&r.id&&r.v&&!ids.has(r.id)){let sv=(r.s&&+r.s>=7)?7:(isMod(r.v)?7:(+r.s||1));R.push({id:r.id,t:r.t||Date.now(),v:migR(r.v,sv)})}});try{localStorage.setItem('saisie_schema','23')}catch(x){}save();list();toast('Sauvegarde importée')}catch(x){toast('Fichier illisible')}}}
+if($('#pca')){$('#pca').onclick=()=>$('#pcf').click();
+$('#pcf').onchange=async e=>{for(const f of e.target.files){try{await putPhoto({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),rid,t:Date.now(),b:await shrink(f)})}catch(x){toast('Photo illisible')}}showPos()}}
+async function showPos(){pu.forEach(u=>URL.revokeObjectURL(u));pu=[];const a=(await photos(rid)).sort((x,y)=>x.t-y.t);
+$('#pcp').innerHTML=a.length?'':'<p class="empty">Aucune photo. Appuyez sur « Ajouter des photos » pour commencer.</p>';
+a.forEach(p=>{const u=URL.createObjectURL(p.b);pu.push(u);const d=document.createElement('div');
+d.innerHTML=`<img src="${u}" alt="Photo"><button class="d" aria-label="Supprimer la photo">×</button>`;
+d.querySelector('img').onclick=()=>window.open(u);
+d.querySelector('button').onclick=async()=>{if(await ask('Supprimer cette photo ?')){await delPhoto(p.id);showPos()}};
+$('#pcp').append(d)})}
+showPos()}
+// ═══ listes() : PAGE « LISTES DÉROULANTES » ═══
+//     Zone de texte par liste (une valeur par ligne, collable depuis Excel),
+//     mise à jour depuis un fichier Excel, modèle Excel à télécharger, remise à zéro.
+function listes(){cur=null;$('#back').hidden=false;$('#back').onclick=list;$('#ttl').textContent='Listes déroulantes';$('#st').textContent='';
+let h='<div class="row"><button class="p" id="imx">Mettre à jour depuis un fichier Excel</button><button id="exl">Télécharger un modèle Excel</button><input id="imxf" type="file" accept=".xlsx" hidden></div><p id="rep" role="status"></p><p style="color:var(--mut)">Une valeur par ligne. Vous pouvez coller directement une colonne copiée depuis Excel. Les modifications sont enregistrées automatiquement.</p>';
+LD.forEach(([n,ks])=>{h+=`<label>${esc(n)}<textarea data-id="${ks[0]}" rows="5">${esc(L[ks[0]].join('\n'))}</textarea></label>`});
+// Liste « Choix sonde 0/400°C » retirée de la page (v230) : les intitulés mémorisés
+// ou les libellés par défaut « Sonde 1…11 » restent utilisés dans la fiche.
+h+=`<label>Centrales : N° immo ; N° CE ; date CE (JJ/MM/AAAA) ; sonde dépannée ; PC utilisé<textarea data-id="cs" rows="8">${esc(cs.map(x=>x.slice(0,x[4]?5:(x[3]?4:3)).map((y,i)=>i===2?fd(y):y).join(' ; ')).join('\n'))}</textarea></label><label>Équipements (base de dimensions) : N° immo ; Désignation ; Constructeur ; Type ; N° série ; Largeur ; Hauteur ; Profondeur ; Autre largeur ; Autre hauteur ; Autre profondeur ; Hauteur du liquide ; Type de liquide ; Largeur (2) ; Hauteur (2) ; Profondeur (2) ; Compartimenté ? ; Nb comparti<textarea data-id="eq" rows="8">${esc(EQ.map(x=>{const a=[...x];while(a.length>2&&!a[a.length-1])a.pop();return a.join(' ; ')}).join('\n'))}</textarea></label>${DEVS.map(d=>`<label>${esc(d[0])} : N° immo ; N° CE ; date CE (JJ/MM/AAAA)${d[1]===10?' ; PC utilisé':''}<textarea data-id="dv${d[1]}" rows="5">${esc((ST['dv'+d[1]]||[]).map(x=>x.map((y,i)=>i===2?fd(y):y).join(' ; ')).join('\n'))}</textarea></label>${d[1]===10?`<label>Choix sonde 0/250°C : N° immo ; N° CE ; Date CE (JJ/MM/AAAA)<textarea data-id="10t" rows="5">${esc((ST['10t']||L['10t']||[]).join('\n'))}</textarea><div style="color:var(--mut);font-size:12px;margin:4px 0 10px">Une sonde par ligne. Format : N° immo ; N° CE ; Date CE (JJ/MM/AAAA)</div></label>`:''}${d[1]===11?`<label>Choix sonde 0/400°C : N° immo ; N° CE ; Date CE (JJ/MM/AAAA)<textarea data-id="18t" rows="5">${esc((ST['18t']||L['18t']||[]).join('\n'))}</textarea><div style="color:var(--mut);font-size:12px;margin:4px 0 10px">Une sonde par ligne. Format : N° immo ; N° CE ; Date CE (JJ/MM/AAAA)</div></label>`:''}`).join('')}<div class="row"><button class="d" id="rst">Rétablir les listes d’origine</button></div>`;
+$('#app').innerHTML=h;$('#app').onchange=null;
+$('#imx').onclick=()=>$('#imxf').click();$('#exl').onclick=()=>{try{exportListes()}catch(x){const m='Erreur export listes : '+(x&&x.message||x);try{toast(m)}catch(y){}const rp=document.getElementById('rep');if(rp)rp.textContent=m}};
+$('#imxf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let msg;
+try{const bf=await f.arrayBuffer(),g=await readSheet(bf);msg=importLists(g,eqFrom(g.grid)?null:await readSheet(bf,'equipement|dimension|basededonnees',true));try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}applyL();listes();$('#rep').innerHTML=msg}
+catch(x){$('#rep').textContent='Fichier illisible : choisissez un fichier .xlsx (Excel) valide.'}};
+$('#app').oninput=e=>{const id=e.target.dataset.id;if(!id)return;const ls=e.target.value.split('\n').map(x=>x.trim()).filter(Boolean);
+if(id==='cs')ST.cs=ls.map(x=>x.split(/\s*[;\t]\s*/)).filter(a=>a[0]).map(a=>{let d=(a[2]||'').trim();const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)d=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return[a[0],a[1]||'',d,(a[3]||'').trim(),(a[4]||'').trim()]});
+else if(id.startsWith('dv'))ST[id]=ls.map(x=>x.split(/\s*[;\t]\s*/)).filter(a=>a[0]).map(a=>{const r=[a[0],a[1]||'',isoD(a[2]||'')];if(id==='dv10')r.push((a[3]||'').trim());return r});
+else if(id==='eq')ST.eq=ls.map(x=>x.split(/\s*[;\t]\s*/)).filter(a=>a[2]&&a[3]).map(a=>Array.from({length:18},(_,i)=>(a[i]||'').trim()));
+else if(id==='10t'||id.startsWith('10t.')||id==='18t'||id.startsWith('18t.'))ST[id]=[...new Set(ls.map(x=>{const p=x.split(/[;\t]/).map(y=>y.trim());const f=[p[0]||'',p[1]||'',p[2]||''];while(f.length>1&&!f[f.length-1])f.pop();return f.join(' ; ')}))];
+else ST[id]=[...new Set(ls)];
+try{localStorage.setItem(KL,JSON.stringify(ST));$('#st').textContent='Enregistré'}catch(x){$('#st').textContent='Échec de l’enregistrement'}applyL()};
+$('#rst').onclick=async()=>{if(await ask('Rétablir toutes les listes d’origine ?','Rétablir')){ST={};try{localStorage.removeItem(KL)}catch(x){}applyL();listes();toast('Listes rétablies')}};
+window.scrollTo(0,0)}
+// ADDED : mémoire des ajouts déjà faits pendant la saisie (évite les doublons de toasts).
+const ADDED={};
+// addM(d, n) : ajoute n mois à une date d (en gérant fin de mois : 31 jan + 1 mois = 28 fév).
+function addM(d,n){const t=new Date(d.getFullYear(),d.getMonth()+n,1),l=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return new Date(t.getFullYear(),t.getMonth(),Math.min(d.getDate(),l))}
+// colorC1() : surveille les dates CE des appareils (sections 8 à 12).
+//             Plus d'un an = champ jaune (w-o, à renouveler) ;
+//             plus d'un an et un mois = rouge (w-r, périmé) + message explicatif.
+function colorC1(){['8','9','10','11','12'].forEach(sec=>{const m=String(cur.v[sec+'.2']||'').match(/^(\d{4})-(\d{2})-(\d{2})$/),inp=document.querySelector('[data-k="'+sec+'.0"]');if(!inp)return;
+let c='';if(m){const d=new Date(+m[1],m[2]-1,+m[3]),n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+if(t>=addM(d,13))c='w-r';else if(t>=addM(d,12))c='w-o'}
+['[data-sel="'+sec+'.0"]','[data-k="'+sec+'.0"]'].forEach(q=>{const x=document.querySelector(q);if(x){x.classList.remove('w-o','w-r');if(c)x.classList.add(c)}});
+const lb=inp.closest('label');let w=lb.querySelector('.wn');if(!w){w=document.createElement('small');w.className='wn';lb.append(w)}
+w.textContent=c==='w-r'?'Date CE : plus d’un an et un mois (périmé)':c==='w-o'?'Date CE : un an atteint (à renouveler)':''})}
+// upsertListVal(k, v) : ajoute automatiquement la valeur saisie (v) à la liste du champ k
+//     (« Valeur désiré », « Consigne », « EMT ») et rafraîchit les menus concernés.
+//     Appelé quand on quitte le champ ; la liste est enregistrée dans le localStorage.
+function upsertListVal(k,v){v=String(v||'').trim();if(!v)return;const a=ST[k]||(DEFL[k]||[]).slice();if(a.includes(v))return;a.push(v);ST[k]=a;try{localStorage.setItem(KL,JSON.stringify(ST))}catch(x){}applyL();
+if(!cur)return;const grp=LD.find(x=>x[1].includes(k));(grp?grp[1]:[k]).forEach(g=>{const s=document.querySelector('[data-sel="'+g+'"]'),inp=document.querySelector('[data-k="'+g+'"]');if(!s)return;const val=String(cur.v[g]||''),inList=(L[g]||[]).includes(val);s.innerHTML=`<option value="">— Choisir —</option>${(L[g]||[]).map(x=>`<option${val===x?' selected':''}>${esc(x)}</option>`).join('')}<option value="__o"${inList?'':' selected'}>Autre…</option>`;if(inp)inp.hidden=inList})}
+// renderCS(g) : redessine le menu déroulant du champ g (utilisé pour le Thermomètre
+//              de « T Amb (°C) », notamment pour afficher la valeur « - » après la règle du centième).
+function renderCS(g){const val=String(cur.v[g]||''),o=L[g]||[],s=document.querySelector('[data-sel="'+g+'"]'),q=document.querySelector('[data-k="'+g+'"]');if(!s)return;const inList=o.includes(val),dash=!inList&&val==='-';
+s.innerHTML=`<option value="">— Choisir —</option>${o.map(x=>`<option${val===x?' selected':''}>${esc(x)}</option>`).join('')}${dash?'<option selected>-</option>':''}<option value="__o"${inList||dash?'':' selected'}>Autre…</option>`;
+if(q)q.hidden=inList||dash}
+// chkSec() : passe en vert (class 'ok') les onglets dont tous les champs sont remplis.
+function chkSec(){document.querySelectorAll('#app details').forEach(d=>{const ks=[...d.querySelectorAll('[data-k]')].filter(x=>!(x.closest('label')&&x.closest('label').hidden));if(!ks.length)return;d.classList.toggle('ok',ks.every(x=>String(x.value||'').trim()!==''))});pbarUpd()}
+// grpVis() : un sous-titre de groupe est masqué quand tous les champs de son groupe
+//     sont masqués (ex. « Etalon » dans « Pour saisie Rapport » si aucun étalon
+//     n'est visible selon les cases à cocher).
+function grpVis(){document.querySelectorAll('#app .grp').forEach(g=>{let el=g.nextElementSibling,vis=false;while(el&&!el.classList.contains('grp')){if(el.tagName==='LABEL'&&!el.hidden){vis=true;break}el=el.nextElementSibling}g.hidden=!vis})}
+const PBPH=[['0','1'],['17'],['6'],['8','13'],['15','16','rz']];
+function pbarUpd(){PBPH.forEach((ids,i)=>{const b=document.querySelector('.pbar button[data-ph="'+i+'"]');if(!b)return;const ok=ids.every(id=>{const d=document.querySelector('[data-sec="'+id+'"]');if(!d||d.hidden)return true;return d.classList.contains('ok')});b.querySelector('.dot').classList.toggle('ok',ok)})}
+// dbRows(sec) : renvoie les lignes d'appareils mémorisées pour une section (centrales ou DV).
+function dbRows(sec){if(sec==='8'||sec==='9'){if(!ST.cs)ST.cs=cs.map(x=>[...x]);return ST.cs}const k='dv'+sec;if(!ST[k])ST[k]=[];return ST[k]}
+// refreshSel() : rafraîchit le menu « N° immo » des appareils (sections 8 à 12).
+function refreshSel(){['8','9','10','11','12'].forEach(sec=>{const sel=document.querySelector('[data-sel="'+sec+'.0"]'),inp=document.querySelector('[data-k="'+sec+'.0"]');if(!sel||!inp)return;
+const o=L[sec+'.0']||[],val=cur.v[sec+'.0']||'';
+sel.innerHTML='<option value="">— Choisir —</option>'+o.map(x=>`<option${x===val?' selected':''}>${esc(x)}</option>`).join('')+`<option value="__o"${val&&!o.includes(val)?' selected':''}>Autre…</option>`;
+if(val&&o.includes(val))inp.hidden=true});refreshPC()}
+function refreshPC(){['8.4','9.4','10.3'].forEach(k=>{const sel=document.querySelector('[data-sel="'+k+'"]'),inp=document.querySelector('[data-k="'+k+'"]');if(!sel||!inp)return;const o=L[k]||[],val=cur.v[k]||'';sel.innerHTML='<option value="">— Choisir —</option>'+o.map(x=>`<option${x===val?' selected':''}>${esc(x)}</option>`).join('')+`<option value="__o"${val&&!o.includes(val)?' selected':''}>Autre…</option>`;if(val&&o.includes(val))inp.hidden=true})}
+// refreshEq() : rafraîchit le menu « Constructeur » (2.1) puis recharge la liste des Types.
+function refreshEq(){const sel=document.querySelector('[data-sel="2.1"]'),inp=document.querySelector('[data-k="2.1"]');if(!sel||!inp)return;
+const o=L['2.1']||[],val=cur.v['2.1']||'';
+sel.innerHTML='<option value="">— Choisir —</option>'+o.map(x=>`<option${x===val?' selected':''}>${esc(x)}</option>`).join('')+`<option value="__o"${val&&!o.includes(val)?' selected':''}>Autre…</option>`;
+if(val&&o.includes(val))inp.hidden=true;typeSel(val)}
+// refreshIm() : rafraîchit le menu « N° immo » de la section Info installation (2.4).
+function refreshIm(){const sel=document.querySelector('[data-sel="2.4"]'),inp=document.querySelector('[data-k="2.4"]');if(!sel)return;
+const o=L['2.4']||[],val=(cur.v['2.4']||'').trim();
+sel.innerHTML='<option value="">— Choisir —</option>'+o.map(x=>`<option${x===val?' selected':''}>${esc(x)}</option>`).join('')+`<option value="__o"${val&&!o.includes(val)?' selected':''}>Autre…</option>`;
+if(inp)inp.hidden=!!(val&&o.includes(val))}
+// upsertEq() : mémorise l'équipement saisi (constructeur + type + dimensions) dans la
+//              base ST.eq ; met à jour les dimensions si l'équipement existe déjà.
+function upsertEq(){const v=cur.v,g=k=>(v[k]||'').trim(),c=g('2.1'),t=g('2.2');if(!c&&!t)return;
+if(!ST.eq)ST.eq=EQ.map(x=>[...x]);const im=g('2.4'),row=[im,g('2.0'),c,t,g('2.3'),g('3.0'),g('3.1'),g('3.2'),g('3.6'),g('3.7'),g('3.8'),g('3.12'),g('3.13'),g('3.9'),g('3.10'),g('3.11'),g('3.3'),g('3.4')],ak=cur.id+':eq';
+const idem=ST.eq.some(x=>row.every((y,i)=>(y||'')===(x[i]||'')));
+// Toute valeur saisie via « Autre… » est mémorisée dans la base, même sans dimensions.
+// Identification prioritaire par N° immo ; sinon par le couple constructeur+type (sans immo).
+const rv=[...ST.eq].reverse(),prev=(im?rv.find(x=>(x[0]||'')===im):rv.find(x=>!(x[0]||'')&&(x[2]||'')===c&&(x[3]||'')===t))||(rv.find(x=>!(x[0]||'')&&(x[2]||'')===c&&!(x[3]||''))||null);
+const snap=JSON.stringify(row),pair=rv.some(x=>x[0]&&(x[2]||'')===c&&(x[3]||'')===t);
+if(ADDED[ak]!==snap&&!idem&&(im||!pair)){
+if(prev){row.forEach((y,i)=>{if(i>0)prev[i]=y});if(im)prev[0]=im;ADDED[ak]=snap;toast('Équipement mis à jour')}
+else{ST.eq.push(row);ADDED[ak]=snap;toast('Équipement ajouté à la base')}}
+try{localStorage.setItem(KL,JSON.stringify(ST))}catch(e){}
+applyL();if(EQ.length){L['2.1']=[...new Set(EQ.map(r=>r[2]))];L['2.2']=typesFor(c);L['2.4']=[...new Set(EQ.map(r=>r[0]).filter(Boolean))]}refreshEq();refreshIm()}
+// upsert(sec) : mémorise l'appareil saisi (N° immo + N° CE + date CE + sonde + PC)
+//               dans la liste de sa section (Centrales, Sondes, Hygromètre).
+function upsert(sec){const ce=sec==='8'||sec==='9',v=cur.v,im=(v[sec+'.0']||'').trim();if(!im)return;
+const g=n=>(v[sec+'.'+n]||'').trim(),row=[im,g(1),g(2),...(ce?[g(3),g(4)]:sec==='10'?[g(3)]:[])],rows=dbRows(sec),ak=cur.id+':'+sec,r=rows.find(x=>x[0]===im);let neu=false,upd=false;
+if(!r){rows.push(row);ADDED[ak]=im;neu=true}
+else{row.forEach((x,i)=>{if(x&&x!==r[i]){r[i]=x;upd=true}});if(!upd)return}
+try{localStorage.setItem(KL,JSON.stringify(ST))}catch(e){}
+applyL();refreshSel();if(neu)toast('N° immo ajouté à la liste');else if(upd)toast('Liste mise à jour')}
+// typesFor(c) : liste des Types disponibles pour un constructeur (c) dans la base équipements.
+const typesFor=c=>{const im=(cur&&cur.v['2.4']||'').trim(),m=im?EQ.filter(r=>(r[0]||'')===im):EQ.filter(r=>!c||r[2]===c);return[...new Set(m.map(r=>r[3]))]};
+// typeSel(c) : met à jour le menu « Type » (2.2) selon le constructeur choisi (2.1).
+function typeSel(c){const sel=document.querySelector('[data-sel="2.2"]'),inp=document.querySelector('[data-k="2.2"]');if(!sel)return;const t=typesFor(c);L['2.2']=t;
+const v=String(cur.v['2.2']||''),inL=t.includes(v);
+// Ne jamais effacer une valeur saisie via « Autre… » : elle reste affichée comme « Autre… ».
+sel.innerHTML='<option value="">— Choisir —</option>'+t.map(x=>`<option${v===x?' selected':''}>${esc(x)}</option>`).join('')+`<option value="__o"${v&&!inL?' selected':''}>Autre…</option>`;
+if(inp)inp.hidden=!(v&&!inL)}
+// calcVol() : calcule les volumes de travail à partir des dimensions (3.0/3.1/3.2) :
+//     - à 10 % : volume utile × 0,8 (3 dimensions) → champ 17.2 ;
+//     - à 5 cm : dimensions - 10 cm → champ 17.3 ;
+//     Affiche aussi le nombre de capteurs conseillé (5/9/15).
+function calcVol(){const n=k=>parseFloat(String(cur.v[k]||'').replace(',','.')),a=n('3.0'),b=n('3.1'),c=n('3.2');if(!(a>0&&b>0&&c>0))return;
+const A=a*.8,B=b*.8,C=c*.8,q=document.querySelector('[data-k="17.2"]'),fm=t=>String(Math.round(t*100)/100).replace('.',',');
+let w=q&&q.closest('label').querySelector('.vn');if(q&&!w){w=document.createElement('small');w.className='vn';q.closest('label').append(w)}
+if(!(A>0&&B>0&&C>0)){cur.v['17.2']='';if(q)q.value='';if(w)w.textContent='';return}
+const x=String(Math.round(A*B*C/1e6*1000)/1000).replace('.',',');
+cur.v['17.2']=x;if(q)q.value=x;
+const A5=a-10,B5=b-10,C5=c-10,q5=document.querySelector('[data-k="17.3"]');
+let w5=q5&&q5.closest('label').querySelector('.vn');if(q5&&!w5){w5=document.createElement('small');w5.className='vn';q5.closest('label').append(w5)}
+const ncap=v=>v<=0.085?'5 ou 9':v<=1?'9':v<=10?'15':'';
+if(A5>0&&B5>0&&C5>0){const x5=String(Math.round(A5*B5*C5/1e6*1000)/1000).replace('.',',');cur.v['17.3']=x5;if(q5)q5.value=x5;const s5=ncap(A5*B5*C5/1e6);if(w5)w5.textContent='Calcul capteurs à 5cm : '+fm(A5)+' × '+fm(B5)+' × '+fm(C5)+' cm'+(s5?' — Nb capteurs conseillé : '+s5:'')}else{cur.v['17.3']='';if(q5)q5.value='';if(w5)w5.textContent=''}
+if(w){const s=ncap(A*B*C/1e6);w.textContent='Calcul capteurs à 10% : '+fm(A)+' × '+fm(B)+' × '+fm(C)+' cm'+(s?' — Nb capteurs conseillé : '+s:'')}}
+// clearDims() : efface les dimensions et volumes quand on change de constructeur/type.
+function clearDims(){['3.0','3.1','3.2','17.2','17.3','3.6','3.7','3.8','3.9','3.10','3.11'].forEach(k=>{cur.v[k]='';const q=document.querySelector('[data-k="'+k+'"]');if(q)q.value=''});save()}
+// caisVis() : visibilité selon « Caisson / Liquide » :
+//   Aucun ou vide -> (1) et (2) masquées, Hauteur/Type de liquide affichées ;
+//   Liquide       -> (1) et (2) masquées, Hauteur/Type de liquide affichées ;
+//   Caisson haut/bas -> (1) affichées, (2) masquées, Hauteur/Type de liquide masquées ;
+//   Caisson haut (1) et bas (2) -> (1) et (2) affichées, Hauteur/Type de liquide masquées.
+function caisVis(){const v=String(cur.v['3.5']||'').trim().toLowerCase();
+const none=v===''||v==='aucun',liq=v==='liquide',cais=/^caisson (haut|bas)/.test(v),two=/^caisson (haut \(1\) et bas \(2\)|haut et bas|bas et haut)$/.test(v);
+['3.6','3.7','3.8'].forEach(k=>{const el=document.querySelector('[data-f="'+k+'"]');if(el)el.hidden=none||liq});
+['3.9','3.10','3.11'].forEach(k=>{const el=document.querySelector('[data-f="'+k+'"]');if(el)el.hidden=!two});
+['3.12','3.13'].forEach(k=>{const el=document.querySelector('[data-f="'+k+'"]');if(el)el.hidden=none||cais});['17.5'].forEach(k=>{const el=document.querySelector('[data-f="'+k+'"]');if(el)el.hidden=none})}
+// fillDims(t) : préremplit les dimensions depuis la base équipements
+//               (recherche par N° immo, type, constructeur).
+function fillDims(t,byIm){const c=cur.v['2.1']||'',im=(cur.v['2.4']||'').trim(),hd=x=>x.slice(4).some(y=>y);const lc=s=>String(s||'').trim().toLowerCase();const r=(im?EQ.find(x=>lc(x[0])===lc(im)):null)||EQ.find(x=>hd(x)&&x[3]===t&&(!c||x[2]===c));if(!r){if(im)toast('N° immo introuvable dans la base équipements');return}let n=0;
+[['3.0',5],['3.1',6],['3.2',7],['3.6',8],['3.7',9],['3.8',10],['2.3',4],['3.12',11],['3.13',12],['3.9',13],['3.10',14],['3.11',15],['3.3',16],['3.4',17]].forEach(([k,i])=>{const q=document.querySelector('[data-k="'+k+'"]'),sc=document.querySelector('[data-sel="'+k+'"]');if(!r[i]){if(byIm){cur.v[k]='';if(q)q.value='';if(sc)sc.value='';if(q)q.hidden=false}return}cur.v[k]=r[i];if(q)q.value=r[i];if(sc){sc.value=r[i];if(sc.value===r[i]&&q)q.hidden=true}n++});
+if(im&&lc(r[0])===lc(im)){const st=(k,vv)=>{cur.v[k]=vv;const q=document.querySelector('[data-k="'+k+'"]');if(q)q.value=vv;const sc=document.querySelector('[data-sel="'+k+'"]');if(sc){sc.value=vv;if(sc.value!==vv)sc.value='__o';if(q)q.hidden=sc.value!=='__o'}};if(byIm){st('2.0',r[1]||'');st('2.1',r[2]||'');refreshEq();st('2.2',r[3]||'');typeSel(cur.v['2.1'])}else{if(!cur.v['2.0']&&r[1])st('2.0',r[1]);if(!cur.v['2.1']&&r[2]){st('2.1',r[2]);refreshEq()}if(!cur.v['2.2']&&r[3]){st('2.2',r[3]);typeSel(cur.v['2.1'])}}}calcVol();save();if(n)toast('Dimensions remplies')}
+// ═══ form(id) : ÉCRAN DE SAISIE D'UNE FICHE ═══
+//     Construit le formulaire complet à partir de S (tous les onglets repliés),
+//     branche les gestionnaires de saisie, les photos et les boutons d'action.
+function form(id){
+cur=R.find(r=>r.id===id);if(!cur)return list();
+if(String(cur.v['16.0']||'').trim()==='')cur.v['16.0']='Non';
+if(String(cur.v['16.1']||'').trim()==='')cur.v['16.1']='Non';
+if(String(cur.v['15.4']||'').trim()==='')cur.v['15.4']='10';
+if(String(cur.v['14.2']||'').trim()==='')cur.v['14.2']='805U065';
+if(String(cur.v['13.2']||'').trim()==='')cur.v['13.2']='805U065';
+if(String(cur.v['17.0']||'').trim()==='')cur.v['17.0']='FD X 15-140';
+for(let z=0;z<11;z++){const k1='18.'+z,k2='19.'+z;if(cur.v[k1]==='X')cur.v[k1]='Oui';if(!String(cur.v[k1]||'').trim())cur.v[k1]='Non';if(!String(cur.v[k2]||'').trim())cur.v[k2]='-'}
+$('#back').hidden=false;$('#back').onclick=list;$('#ttl').textContent='Saisie';
+if(EQ.length){L['2.1']=[...new Set(EQ.map(r=>r[2]))];L['2.2']=typesFor(cur.v['2.1']);L['2.4']=[...new Set(EQ.map(r=>r[0]).filter(Boolean))]}else{L['2.1']=[];L['2.2']=[];L['2.4']=[]}
+let h=`<div class="cb">${CHKORD.map(i=>`<label class="cbk"><input type="checkbox" data-chk="ch.${i}"${cur.v['ch.'+i]?' checked':''}>${esc(CHK[i])}</label>`).join('')}</div>`;
+h+=`<div class="pbar" id="pbar">${['Administratif','Capteur','Exigence et mesure','Appareils de référence et mesure ambiance','Conclusion'].map((x,i)=>`<button data-ph="${i}" type="button"><span class="dot"></span>${x}</button>`).join('')}</div>`;
+  // Rendu des onglets : chaque section = un <details> repliable contenant ses champs ;
+     // si une liste existe pour le champ (L[k]), le champ devient une liste déroulante (combo).
+// visSec(s) : visibilité des onglets selon les cases à cocher :
+//   Centrale n°1 (8) : visible si T 150°C/9-15 OU T 150°C/31 OU T 400°C ;
+//   Centrale n°2 (9) : T 150°C / 31 sondes uniquement ;
+//   Sonde 0/250°C (10) : T 250°C ; Sonde 0/400°C (11) : T 400°C ;
+//   % HR (7) et Hygromètre (12) : T°C + %HR ; Perturbation (16) : Perturbation.
+function visSec(s){if(s==='16')return!!cur.v['ch.4'];if(s==='8')return['0','1','2','3','5'].some(x=>cur.v['ch.'+x]);return true}
+function fhid(k){const c=n=>!!cur.v['ch.'+n];if(/^7\./.test(k)||/^12\./.test(k))return!c(3);if(/^8\./.test(k))return!(c(0)||c(5)||c(2)||c(3));if(/^9\./.test(k))return!c(5);if(/^10\./.test(k)||/^20\./.test(k))return!c(1);if(/^11\./.test(k)||/^18\./.test(k)||/^19\./.test(k))return!c(2);return false}
+// mHid : visibilité d'un champ, miroirs compris — un miroir « Pour saisie Rapport »
+//     est masqué quand son champ source est masqué (cases à cocher : étalons,
+//     %HR…). Les sources du menu (G.*) sont toujours visibles.
+function mHid(k){const s=COP[k];return s&&s.indexOf('G.')!==0?fhid(s):fhid(k)}
+// GRP : sous-titres visuels insérés dans les onglets fusionnés (v216).
+// Clé = 1er champ du groupe ; un sous-titre est masqué si son groupe l'est.
+const GRP={'8.0':'Centrale n°1','9.0':'Centrale n°2','10.0':'Sonde 0/250°C','11.0':'Sonde 0/400°C \/ choix sonde','20.0':'Sonde 0/250°C \/ choix sonde','12.0':'Hygromètre','6.0':'Température (°C)','7.0':'Hygrométrie (%HR)','13.0':'Température','14.0':'Hygrométrie','21.0':'Création rapport','21.1':'Adresse','21.5':'Installation','21.10':'Temperature / Hygro','21.17':'Dimension encombrement','21.21':'Etalon'};
+const SECSCHK=['8','16'];
+S.forEach((s,i)=>{const pk=s[2]||i;h+=`<details data-sec="${pk}"${visSec(pk)?'':' hidden'}><summary>${esc(s[0])}</summary><div class="f">`;
+s[1].forEach((f,j)=>{const pa=f.split('|');const n=pa[0],t=pa[1];const k=pa[2]||pk+'.'+j,v=esc(cur.v[k]||'');
+if(GRP[k])h+=`<div class="grp" data-g="${k.split('.')[0]}"${fhid(k)?' hidden':''}>${esc(GRP[k])}</div>`;
+let c;
+if(t==='a')c=`<textarea data-k="${k}">${v}</textarea>`;
+else if(t==='m')c=`<input data-k="${k}" value="${v}" readonly inputmode="decimal" placeholder="Calcul automatique">`;
+else if(t==='r')c=`<input data-k="${k}" data-src="${COP[k]||''}" value="${esc(copVal(COP[k]||''))}" readonly placeholder="Repris automatiquement">`;
+else if(t==='y')c=`<select data-k="${k}"><option value="">—</option>${['Oui','Non'].map(o=>`<option${String(cur.v[k]||'').toLowerCase()===o.toLowerCase()?' selected':''}>${o}</option>`).join('')}</select>`;
+else if(t==='b'){const lid=k.startsWith('20.')?'10t':'18t';const tl=(ST[lid]&&ST[lid].length?ST[lid]:(L[lid]||[])).map(x=>String(x));const ol=tl.map(x=>x.split(';')[0].trim()).filter(Boolean);const pe=tl.find(x=>x.split(';')[0].trim()===String(cur.v[k]||''));const pp=pe?pe.split(';'):[],cev=pp[1]?pp[1].trim():'',dtv=pp[2]?pp[2].trim():'';c=`<div class="brow"><select class="spt" data-lid="${lid}" data-k="${k}"><option value=""${!cur.v[k]||ol.includes(String(cur.v[k]))===false&&['Oui','Non'].includes(String(cur.v[k]))?' selected':''}>—</option>${ol.map(z=>`<option${String(cur.v[k]||'')===z?' selected':''}>${esc(z)}</option>`).join('')}</select><input data-lk="ce" readonly placeholder="N° CE" value="${esc(cev)}"><input data-lk="dt" readonly placeholder="Date CE" value="${esc(dtv)}"><input class="nb18" data-lk="nb" data-k="${k}n" inputmode="numeric" placeholder="N°" value="${esc(cur.v[k+'n']||'')}"></div>`}
+else if(t==='c')c=`<input type="checkbox" data-chk="${k}" class="cbxs"${cur.v[k]?' checked':''}>`;
+else if(t==='o')c=`<select data-k="${k}"><option${String(cur.v[k]||'Non').toLowerCase()==='non'?' selected':''}>Non</option><option${String(cur.v[k]||'').toLowerCase()==='oui'?' selected':''}>Oui</option></select>`;
+else c=`<input data-k="${k}" value="${v}" type="${t==='d'?'date':t==='t'?'time':'text'}"${t==='n'?' inputmode="decimal"':''}>`;
+if(L[k])c=combo(k,c,t,cur.v[k]||'');const cv3=String(cur.v['3.5']||'').trim().toLowerCase();const cvNone=cv3===''||cv3==='aucun',cvLiq=cv3==='liquide',cvCais=/^caisson (haut|bas)/.test(cv3),cvTwo=/^caisson (haut \(1\) et bas \(2\)|haut et bas|bas et haut)$/.test(cv3);h+=`<label data-f="${k}"${(/^3\./.test(k)&&(((k==='3.6'||k==='3.7'||k==='3.8')&&(cvNone||cvLiq))||((k==='3.9'||k==='3.10'||k==='3.11')&&!cvTwo)||((k==='3.12'||k==='3.13')&&(cvNone||cvCais)))||(k==='17.5'&&cvNone)||mHid(k))?' hidden':''}>${esc(n)}${c}</label>`});
+h+='</div></details>'});
+  // Onglet Photos : caméra, galerie, partage/téléchargement.
+h+=`<details data-sec="ph"><summary>Photos</summary><div class="f"><div class="row"><button class="p" id="cam">Prendre une photo</button><button id="gal">Choisir dans la galerie</button><button id="shp">Partager / télécharger les photos</button></div><input id="fc" type="file" accept="image/*" capture="environment" hidden><input id="fg" type="file" accept="image/*" multiple hidden><div class="ph" id="ph"></div></div></details>`;
+h+='<div class="row"><button id="dup">Dupliquer</button><button id="wdr">Rapport Word</button><button class="d" id="del">Supprimer</button><input id="wdf" type="file" accept=".docx" hidden></div>';
+$('#app').innerHTML=h;
+  // ── oninput : à chaque frappe dans un champ de la fiche ──
+     // Enregistre la valeur, déclenche les recalculs (date CE, volumes, indicateurs).
+document.querySelectorAll('.pbar button').forEach(b=>b.onclick=()=>{const ids=PBPH[+b.dataset.ph]||[];for(const id of ids){const d=document.querySelector('[data-sec="'+id+'"]');if(d&&!d.hidden&&!d.classList.contains('ok')){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});return}}});
+$('#app').oninput=e=>{const ck=e.target.dataset.chk;if(ck){cur.v[ck]=e.target.checked?'X':'';cur.t=Date.now();save();
+// Met à jour la visibilité des onglets liés aux cases à cocher…
+SECSCHK.forEach(s=>{const d=document.querySelector('[data-sec="'+s+'"]');if(d)d.hidden=!visSec(s)});
+// …et des champs individuels (Centrale n°1/n°2, sondes, hygromètre, %HR).
+document.querySelectorAll('#app label[data-f]').forEach(el=>{if(/^(?:7|8|9|10|11|12|14|18|19|20|21)\./.test(el.dataset.f))el.hidden=mHid(el.dataset.f)});
+document.querySelectorAll('#app .grp').forEach(el=>{el.hidden=fhid(el.dataset.g+'.0')});grpVis();return}
+const k=e.target.dataset.k;if(!k)return;cur.v[k]=e.target.value;
+// Sonde x (choix 0/400°C) : met a jour N° CE et Date CE lies au n° immo choisi.
+if(e.target.classList.contains('spt')){const lid=e.target.dataset.lid||'18t';const w=e.target.closest('.brow');if(w){const en=(ST[lid]&&ST[lid].length?ST[lid]:(L[lid]||[])).map(String).find(x=>x.split(';')[0].trim()===e.target.value),pp=en?en.split(';'):[],gc=w.querySelector('[data-lk=ce]'),gd=w.querySelector('[data-lk=dt]');if(gc)gc.value=pp[1]?pp[1].trim():'';if(gd)gd.value=pp[2]?pp[2].trim():'';const gn=w.querySelector('[data-lk=nb]');if(gn){if(e.target.value){if(!String(cur.v[k+'n']||'').trim()){let mx=0;document.querySelectorAll('.spt[data-lid="'+lid+'"]').forEach(s2=>{const q=cur.v[s2.dataset.k+'n'];if(q)mx=Math.max(mx,parseInt(q)||0)});cur.v[k+'n']=String(mx+1);gn.value=String(mx+1)}}else{cur.v[k+'n']='';gn.value=''}}}}
+
+// Onglet Photos : visible seulement si « Commentaire » (Enregistrement) vaut « Photo ».
+if(/^(8|9|10|11|12)\.2$/.test(k))colorC1();if(/^(3\.[012]|17\.1)$/.test(k))calcVol();if(k==='2.4'&&!cur.v['2.2'])typeSel(cur.v['2.1']||'');const sc=k.split('.')[0];
+     // Indicateur des onglets °C et % HR : (Min + Max)/2 +/- demi-étendue,
+     // avec un nombre de décimales adapté à la précision des valeurs saisies.
+if(sc==='6'&&(k.endsWith('.4')||k.endsWith('.5'))||sc==='7'&&(k.endsWith('.3')||k.endsWith('.4'))){const mn=sc==='6'?4:3,mx=mn+1,ix=mn+2,g=x=>String(cur.v[sc+'.'+x]||'').trim().replace(',','.'),a=g(mn),b=g(mx),x=parseFloat(a),y=parseFloat(b),d=t=>(t.split('.')[1]||'').length,p=Math.min(3,Math.max(1,d(a),d(b))),r=isNaN(x)||isNaN(y)?'':((x+y)/2).toFixed(p)+' +/- '+(Math.abs(y-x)/2).toFixed(p);cur.v[sc+'.'+ix]=r;document.querySelector('[data-k="'+sc+'.'+ix+'"]').value=r}
+     // Onglets T Amb (°C) et Hygrométrie (%Hr) : calcul de la moyenne.
+if((sc==='13'||sc==='14')&&!k.endsWith('.3')){
+     //   Règle du centième (T Amb uniquement) : si Début est au centième,
+     //   Fin / Thermomètre / Moyenne passent à « - » (mesure unique, pas de moyenne).
+const dash13=sc==='13'&&k==='13.0'&&/[.,]\d{2}/.test(String(cur.v['13.0']||'').trim());
+if(dash13){['13.1','13.2','13.3'].forEach(n=>{cur.v[n]='-';const q=document.querySelector('[data-k="'+n+'"]');if(q)q.value='-';renderCS(n)})}
+     //   Sinon : Moyenne = (Début + Fin)/2 +/- demi-étendue (même format que l'Indicateur).
+else{const n=x=>parseFloat(String(cur.v[sc+'.'+x]||'').replace(',','.')),a=n(0),b=n(1),d=t=>(String(t).split('.')[1]||'').length,p=isNaN(a)||isNaN(b)?1:Math.min(3,Math.max(1,d(String(cur.v[sc+'.0']||'')),d(String(cur.v[sc+'.1']||'')))),m=isNaN(a)||isNaN(b)?'':((a+b)/2).toFixed(p)+' +/- '+(Math.abs(a-b)/2).toFixed(p);cur.v[sc+'.3']=m;document.querySelector('[data-k="'+sc+'.3"]').value=m;if(sc==='13')renderCS('13.2')}}
+cur.t=Date.now();save()};
+  // ── onchange : quand on quitte un champ ou choisit dans un menu déroulant ──
+     // Mémorise les appareils/équipements, préremplit les dimensions, gère « Autre… ».
+$('#app').onchange=e=>{const k=e.target.dataset.sel;if(!k){const d=e.target.dataset.k;if(d&&/^(8|9|10|11|12)\.[0-4]$/.test(d))upsert(d.split('.')[0]);if(d&&/^(2\.[124]|3\.[0-9]+)$/.test(d))upsertEq();if(d==='2.0')upsertEq();if(d==='2.4')fillDims(cur.v['2.2']||'',1);if(d==='3.3'&&e.target.value==='Non'&&!String(cur.v['3.4']||'').trim()){cur.v['3.4']='1';const qc=document.querySelector('[data-k="3.4"]');if(qc)qc.value='1';const sc=document.querySelector('[data-sel="3.4"]');if(sc){sc.value='1';if(qc)qc.hidden=true}save()}
+if(d==='3.4')ncapC();if(d==='3.5')caisVis();if(/^(?:[67]\.[012]|17\.5)$/.test(d))upsertListVal(d,e.target.value);return}const v=e.target.value,inp=document.querySelector('[data-k="'+k+'"]');
+if(k==='2.1'||k==='2.2')clearDims();
+if(v==='__o'){inp.hidden=false;inp.focus();return}
+if(inp.tagName==='TEXTAREA'){if(!v)return;inp.value=v}else{inp.hidden=true;inp.value=v}
+cur.v[k]=inp.value;cur.t=Date.now();save();if(/^(8\.4|9\.4|10\.3)$/.test(k))upsert(k.split('.')[0]);
+
+const i=k.split('.')[0],ce=i==='8'||i==='9',c=ce?CE[v]:DV[i]&&DV[i][v];
+if(k===i+'.0'&&(c||v==='')&&(ce||DV[i])){(ce?['1','2','3','4']:i==='10'?['1','2','3']:['1','2']).forEach(n=>{const q=document.querySelector('[data-k="'+i+'.'+n+'"]'),x=c?(c[+n]||''):'';if(q){q.value=x;cur.v[i+'.'+n]=x}});save();colorC1();refreshPC()}
+if(k==='2.0')upsertEq();if(k==='2.1')typeSel(v);if(k==='2.2')fillDims(v);if(k==='2.4')fillDims(cur.v['2.2']||'',1);if(k==='17.1'){calcVol();save()}if(k==='3.4')ncapC();if(k==='3.5')caisVis();};
+  // Dupliquer : crée une nouvelle fiche avec les infos de base (opérateur, client, dimension...).
+$('#dup').onclick=()=>{const v={};['0.0','1.0','1.1','0.2','3.3','3.4','17.0','17.1','17.4'].forEach(k=>{if(cur.v[k])v[k]=cur.v[k]});const r={id:Date.now().toString(36),t:Date.now(),v};R.push(r);save();form(r.id);toast('Nouvelle saisie créée avec les informations de base')};
+  // Supprimer : efface la fiche et ses photos après confirmation.
+$('#del').onclick=async()=>{if(await ask('Supprimer cette saisie et ses photos ?')){const c=cur;photos(c.id).then(a=>a.forEach(p=>delPhoto(p.id))).catch(()=>{});R=R.filter(r=>r!==c);save();list();toast('Saisie supprimée')}};
+// ── RAPPORT WORD : remplit les signets d'un modèle .docx avec les données de la fiche ──
+// Correspondance signet Word -> clé du champ de la fiche (comparaison sans accents ni casse).
+// Correspondance signet Word -> clé du champ de la fiche (comparaison sans accents ni casse,
+// la ponctuation et les espaces sont ignorés des deux côtés).
+const BM={
+'Opérateur':'0.0','date_intervention':'0.1','dossier':'0.2','rapport':'0.3',
+'client':'1.0','site':'1.1',
+'désignation':'2.0','constructeur':'2.1','type':'2.2','série':'2.3','immo':'2.4',
+'largeur_prin':'3.0','hauteur_prin':'3.1','profondeur_prin':'3.2','nb_compartiment':'3.4','caisson':'3.5',
+'largeur_1':'3.6','hauteur_1':'3.7','profondeur_1':'3.8','largeur_2':'3.9','hauteur_2':'3.10','profondeur_2':'3.11','hauteur_liquide':'3.12','type_liquide':'3.13',
+'referentiel':'17.0','distance_capteur':'17.1','volume de travail_m':'17.2','volume de travail_m³) capteur à':'17.3','nb_capteur':'17.4','pos_sonde_caisson':'17.5',
+'Tvaleur_désiré':'6.0','Tconsigne':'6.1','Temt':'6.2','Taffichage':'6.3','Tmin':'6.4','Tmax':'6.5','Tindicateur':'6.6',
+'HRvaleur_désiré':'7.0','HRconsigne':'7.1','HRemt':'7.2','HRmin':'7.3','HRmax':'7.4','Hrindicateur':'7.5',
+'IMMO1':'8.0','CE1':'8.1','DATE_CE1':'8.2','DEP_CE1':'8.3','IMMO2':'9.0','CE2':'9.1','DATE_CE2':'9.2','DEP_CE2':'9.3',
+'IMMO250':'10.0','CE250':'10.1','DATE_CE250':'10.2','IMMO400':'11.0','CE400':'11.1','DATE_CE400':'11.2',
+'IMMOHR':'12.0','CEHR':'12.1','DATE_CEHR':'12.2',
+'Tc_Début':'13.0','Tc_Fin':'13.1','Tc_Thermomètre':'13.2','Tc_Moyenne':'13.3',
+'HR_Début':'14.0','HR_Fin':'14.1','HR_Thermomètre':'14.2','HR_Moyenne':'14.3',
+'DATE_DEBUT':'15.0','HEURE_DEBUT':'15.1','DATE_FIN':'15.2','HEURE_FIN':'15.3','INTERVALLE':'15.4',
+'total10%':'15.5','commentaire10':'15.6','Enregistrementcommentaire 10%':'15.6','Enregistrementcharge':'15.7','Enregistrementcommentaire':'15.8','info_enregistrement':'15.9','resultat':'15.10','Enregistrementresultat':'15.10',
+'tps_recuperation':'16.0','tps_retablissement':'16.1','type_pertubation':'16.2','duree_perturbation':'16.3','perturbationheure_fin':'16.4','perturbationtemps_palier':'16.5','perturbationtemps_transition':'16.6'};
+// Champs de type date : convertis du format ISO (AAAA-MM-JJ) vers JJ/MM/AAAA dans le rapport.
+const DT={'0.1':1,'8.2':1,'9.2':1,'10.2':1,'11.2':1,'12.2':1,'15.0':1,'15.2':1};
+// Valeur à insérer pour un signet.
+function bmVal(k){let v=String(cur.v[k]||'').trim();if(DT[k]&&/^\d{4}-\d{2}-\d{2}$/.test(v))v=v.split('-').reverse().join('/');return v}
+// Remplit les signets dans le XML d'une partie du document (corps, en-tête, pied de page).
+// fdx15140 : case cochée si le Référentiel contient « FD X 15-140 ». Trois mécanismes
+// reconnus dans le modèle Word, testés dans cet ordre :
+//   1. champ de formulaire « Case à cocher » (hérité) NOMMÉ fdx15140 : on coche le
+//      champ lui-même (w:checked) — aucun texte inséré, le champ reste intact ;
+//   2. contrôle de contenu « Case à cocher » dont le Titre ou la Balise est fdx15140 :
+//      on met w14:checked à 1 — le contrôle reste intact ;
+//   3. simple signet fdx15140 : insertion du caractère ☒ / ☐ après le signet.
+function fillBookmarks(xml){
+// Cases à cocher Référentiel : fdx15140-> « FD X 15-140 » ; ref37 -> NF EN 60068-3-7 ;
+// ref36 -> NF EN 60068-3-6 ; ref35 -> NF EN 60068-3-5 ; autre -> toute autre valeur saisie.
+// Chaque cible reconnaît : 1. champ de formulaire hérité nommé comme la cible (coché
+// via w:checked, champ intact) ; 2. contrôle de contenu Titre/Balise = cible (w14:checked) ;
+// 3. repli : simple signet -> insertion du caractère ☒ (coché) / ☐ (vide).
+const rv=String(cur.v['17.0']||'').toLowerCase();
+const T=[['fdx15140',rv.includes('fd x 15-140')],['ref37',rv.includes('60068-3-7')],['ref36',rv.includes('60068-3-6')],['ref35',rv.includes('60068-3-5')]];
+T.push(['autre',rv.trim()!==''&&!T.some(([,b])=>b)]);
+// Sonde dépannée (onglet Centrale n°1) : « - » -> nonce1 cochée et ouice1 décochée ;
+// toute autre valeur -> nonce1 décochée et ouice1 cochée (mêmes 3 mécanismes).
+const sd1=String(cur.v['8.3']||'').trim()==='-';T.push(['nonce1',sd1],['ouice1',!sd1]);
+// Sonde dépannée (onglet Centrale n°2, clé 9.3) : « - » -> nonce2 cochée et ouice2
+// décochée ; toute autre valeur -> l'inverse.
+const im2=String(cur.v['9.0']||'').trim(),sd2=String(cur.v['9.3']||'').trim()==='-';T.push(['nonce2',!!im2&&sd2],['ouice2',!!im2&&!sd2]);const cmp=String(cur.v['3.3']||'').trim().toLowerCase();T.push(['noncompartiment',cmp==='non'],['ouicompartiment',cmp==='oui']);const d10=String(cur.v['15.5']||'').trim().toLowerCase();T.push(['non10',d10==='non'],['oui10',d10==='oui']);const chg=String(cur.v['15.7']||'').trim().toLowerCase();T.push(['charge',chg==='oui'||chg.includes('charg')],['vide',chg==='non'||chg.includes('vide')]);const rt=String(cur.v['16.1']||'').trim().toLowerCase();T.push(['ouitps_retablissement',rt==='oui'],['ouitps_retablissemen',rt==='oui'],['nontps_retablissement',rt==='non'],['nontps_retablissemen',rt==='non']);const rc=String(cur.v['16.0']||'').trim().toLowerCase();T.push(['ouitps_recuperation',rc==='oui'],['nontps_recuperation',rc==='non']);
+const st=n=>{const t=T.find(([x])=>norm(x)===norm(n));if(t!==undefined)return t[1];
+// Repli tolérant (v209) : case dont le nom contient les mêmes mots qu'une cible,
+// même dans un ordre différent (ex. « tps_retablissement_oui », « Oui tps de rétablissement »).
+const nn=norm(n);const z=T.find(([x,y])=>{const p=norm(x).split('oui').join(' oui ').split('non').join(' non ').split('tps').join(' tps ').replace(/\s+/g,' ').trim().split(' ');return p.length>1&&p.every(w=>nn.includes(w))});
+return z===undefined?undefined:z[1]};
+const ffhit=new Set();
+xml=xml.replace(/<w:ffData>(?:(?!<\/w:ffData>)[\s\S])*?<\/w:ffData>/g,m=>{const nm=(m.match(/<w:name w:val="([^"]*)"/)||[])[1]||'';
+const on=st(nm);if(on===undefined||!/<w:checkBox>/.test(m))return m;ffhit.add(norm(nm));
+return m.replace(/<w:checkBox>(?:(?!<\/w:checkBox>)[\s\S])*?<\/w:checkBox>/,b=>b.replace(/<w:(?:checked|checkedDefault|default) w:val="[^"]*"\/>/g,'').replace(/<\/w:checkBox>/,(on?'<w:checked w:val="1"/>':'<w:default w:val="0"/>')+'</w:checkBox>'))});
+xml=xml.replace(/<w:sdtPr>(?:(?!<\/w:sdtPr>)[\s\S])*?<\/w:sdtPr>/g,m=>{if(!/<w14:checkbox>/.test(m))return m;
+const nm=(m.match(/<w:(?:alias|tag) w:val="([^"]*)"/)||[])[1]||'';
+const on=st(nm);if(on===undefined)return m;ffhit.add(norm(nm));
+return m.replace(/<w14:checked w:val="[^"]*"\/>/,'<w14:checked w:val="'+(on?1:0)+'"/>')});
+return xml.replace(/<w:bookmarkStart([^>]*)\/?>(?:<\/w:bookmarkStart>)?/g,(m,a)=>{const nm=(a.match(/w:name="([^"]*)"/)||[])[1];
+const on=nm&&st(nm);
+if(on!==undefined){if(ffhit.has(norm(nm)))return m;const x=on?'☒':'☐';return m+`<w:r><w:rPr><w:color w:val="0070C0"/></w:rPr><w:t xml:space="preserve">${x}</w:t></w:r>`}
+const bk=nm&&Object.keys(BM).find(b=>norm(b)===norm(nm));const k=bk&&BM[bk];if(!k)return m;if((k==='3.6'||k==='3.7'||k==='3.8')&&!/^caisson/.test(String(cur.v['3.5']||'').trim().toLowerCase()))return m;if((k==='3.9'||k==='3.10'||k==='3.11')&&!/^caisson (haut \(1\) et bas \(2\)|haut et bas|bas et haut)$/.test(String(cur.v['3.5']||'').trim().toLowerCase()))return m;const v=bmVal(k);if(!v)return m;const x=((k==='3.6'&&/^caisson (haut \(1\) et bas \(2\)|haut et bas|bas et haut)$/.test(String(cur.v['3.5']||'').trim().toLowerCase()))?'1=':'')+((k==='3.9')?'2=':'')+((k==='3.6'||k==='3.7'||k==='3.9'||k==='3.10'?v+'x':v)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');return m+`<w:r><w:rPr><w:color w:val="0070C0"/></w:rPr><w:t xml:space="preserve">${x}</w:t></w:r>`})}
+// wordRap(f) : génère le rapport Word à partir d'un modèle .docx.
+//     v220 : si un fichier « Feuille de travaille » est enregistré dans la page Liens,
+//     il est utilisé comme modèle par défaut (sans passer par le sélecteur).
+async function ftDoc(){
+// 1) Dossier « Word Vierge » mémorisé (Paramètre) : premier .docx trouvé (ou index.txt).
+try{const h=await pickWordDirV(false);
+if(h){let nm=null;
+for await(const en of h.values()){if(en.kind==='file'){
+if(/index\.txt$/i.test(en.name)){const t=await(await en.getFile()).text();const ix=t.split(/\r?\n/).map(x=>x.trim()).find(Boolean);if(ix&&/\.docx$/i.test(ix))nm=ix;break}
+if(!nm&&/\.docx$/i.test(en.name))nm=en.name}}
+if(nm){const fh=await h.getFileHandle(nm);const d=await(await fh.getFile()).arrayBuffer();toast('Modèle Word : dossier « '+h.name+' »');return d}}}catch(e){}
+const base='fichiers word FT vierge/';try{const ix=await(await fetch(base+'index.txt',{cache:'no-store'})).text();const nm=ix.split(/\r?\n/).map(x=>x.trim()).find(Boolean);if(nm&&/\.docx$/i.test(nm)){const r=await fetch(base+nm,{cache:'no-store'});if(r.ok){toast('Modèle Word : dossier « fichiers word FT vierge »');return await r.arrayBuffer()}}}catch(e){}try{const r=await fetch(base,{cache:'no-store'});if(r.ok){const h=await r.text();const m=h.match(/href="([^"]+\.docx)"/i);if(m){const u=new URL(m[1],location.href),d=await(await fetch(u)).arrayBuffer();toast('Modèle Word : dossier « fichiers word FT vierge »');return d}}}catch(e){}return null}
+async function wordRap(f){toast('Génération du rapport Word...');
+try{const g=await unzip(f&&f.arrayBuffer?await f.arrayBuffer():f),E=new TextEncoder(),fs=[];
+for(const nm of Object.keys(g)){let d=await g[nm]();
+if(/^word\/(document|header\d*|footer\d*)\.xml$/.test(nm))d=E.encode(fillBookmarks(new TextDecoder().decode(d)));
+fs.push({name:nm,data:d})}
+const fn=['0.3','2.0','1.0','2.4'].map(k=>(cur.v[k]||'').trim()).filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g,'').slice(0,100)||'rapport';
+dl(zip(fs),fn+'.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document');toast('Rapport Word généré')}
+catch(x){toast('Modèle illisible : '+(x&&x.message||x))}}
+$('#wdr').onclick=async()=>{try{const d=await ftDoc();if(d){try{await wordRap(d)}catch(x){toast('Erreur rapport : '+(x&&x.message||x))}return}}catch(e){}const a=(await photos('liens').catch(()=>[])),l=a.find(x=>x&&x.b);if(l){try{await wordRap(l.b)}catch(x){toast('Erreur rapport : '+(x&&x.message||x))}}else $('#wdf').click()};
+$('#wdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await wordRap(f)};
+const rid=cur.id;
+  // show() : affiche les miniatures des photos de la fiche (agrandissement/suppression).
+async function show(){const a=(await photos(rid)).sort((x,y)=>x.t-y.t);const pd=document.querySelector('#ph')&&document.querySelector('#ph').closest('details');if(pd)pd.classList.toggle('ok',a.length>0);urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('#ph').innerHTML=a.length?'':'<p class="empty">Aucune photo pour cette saisie.</p>';a.forEach(p=>{const u=URL.createObjectURL(p.b);urls.push(u);const d=document.createElement('div');d.innerHTML=`<img src="${u}" alt="Photo de la saisie"><button class="d" aria-label="Supprimer la photo">×</button>`;d.querySelector('button').onclick=async()=>{if(await ask('Supprimer cette photo ?')){await delPhoto(p.id);show()}};d.querySelector('img').onclick=()=>window.open(u);$('#ph').append(d)})}
+  // add(fs) : enregistre les nouvelles photos (réduites) dans IndexedDB puis réaffiche.
+async function add(fs){for(const f of fs){try{await putPhoto({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),rid,t:Date.now(),b:await shrink(f)})}catch(e){toast('Photo illisible')}}cur.t=Date.now();save();show()}
+$('#cam').onclick=()=>$('#fc').click();$('#gal').onclick=()=>$('#fg').click();
+$('#fc').onchange=$('#fg').onchange=e=>{add([...e.target.files]);e.target.value=''};
+  // Partager / télécharger les photos : partage mobile si possible, sinon ZIP.
+$('#shp').onclick=async()=>{const a=await photos(rid);if(!a.length)return toast('Aucune photo');const im=(cur.v['2.4']||'').trim().replace(/[^\w\-]+/g,'_'),n=im||(ref(cur)||title(cur)).replace(/[^\w\-]+/g,'_');const fs=a.map((p,i)=>new File([p.b],n+(a.length>1?'-'+String.fromCharCode(97+i):'')+'.jpg',{type:'image/jpeg'}));if(mob()&&navigator.canShare&&navigator.canShare({files:fs}))navigator.share({files:fs}).catch(()=>{});else dl(zip(await Promise.all(fs.map(async f=>({name:f.name,data:new Uint8Array(await f.arrayBuffer())})))),stem([cur])+'_photos.zip','application/zip')};
+  // Finalisation : affichage des photos, alertes date CE, état vert des sections,
+     // comportement « accordéon » (un seul onglet ouvert à la fois).
+show();colorC1();chkSec();grpVis();['6.4','7.3','13.0','14.0'].forEach(kk=>{const el=document.querySelector('[data-k="'+kk+'"]');if(el&&String(cur.v[kk]||'').trim()!=='')el.dispatchEvent(new Event('input',{bubbles:true}))});calcVol();const nb4=parseFloat(String(cur.v['3.4']||'').replace(',','.'));if(!isNaN(nb4)&&nb4>0)ncapC();save();
+document.querySelectorAll('#app details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)document.querySelectorAll('#app details').forEach(o=>{if(o!==d)o.open=false})}));
+window.scrollTo(0,0);
+}
+// Bouton « ‹ Liste » : retour à l'accueil.
+$('#back').onclick=list;
+// mob() : détecte un appareil mobile (écran tactile) pour choisir partage ou téléchargement.
+const mob=()=>matchMedia('(pointer:coarse)').matches;
+// crcT / crc : calcul de CRC-32 (contrôle d'intégrité) pour fabriquer les fichiers ZIP.
+const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t.push(c>>>0)}return t})();
+const crc=u=>{let c=-1;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0};
+const wr=(dv,a)=>a.forEach(([o,v,z])=>z===4?dv.setUint32(o,v,true):dv.setUint16(o,v,true));
+// zip(fs) : fabrique un fichier ZIP en mémoire (liste de {name, data}) — sans bibliothèque externe.
+function zip(fs){const E=new TextEncoder(),ch=[],cd=[],d=new Date(),tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1),dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();let off=0;
+fs.forEach(f=>{const n=E.encode(f.name),c=crc(f.data),z=f.data.length,l=new DataView(new ArrayBuffer(30)),h=new DataView(new ArrayBuffer(46));
+wr(l,[[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,tm,2],[12,dt,2],[14,c,4],[18,z,4],[22,z,4],[26,n.length,2],[28,0,2]]);
+wr(h,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,tm,2],[14,dt,2],[16,c,4],[20,z,4],[24,z,4],[28,n.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]]);
+ch.push(l.buffer,n,f.data);cd.push(h.buffer,n);off+=30+n.length+z});
+const sz=cd.reduce((a,b)=>a+b.byteLength,0),e=new DataView(new ArrayBuffer(22));
+wr(e,[[0,0x06054b50,4],[4,0,2],[6,0,2],[8,fs.length,2],[10,fs.length,2],[12,sz,4],[16,off,4],[20,0,2]]);
+return new Blob([...ch,...cd,e.buffer],{type:'application/zip'})}
+// xlsx() : prépare les données de toutes les fiches pour l'export Excel
+//          (en-têtes issues de S + colonne Référence en 1re position).
+function xlsx(){const H=['Référence (N° rapport - N° immo - Client - Site)'],T=[''];S.forEach(g=>g[1].forEach(f=>{const p=f.split('|');H.push(g[0]+' - '+p[0]);T.push(p[1]||'')}));CHKORD.forEach(i=>{H.push('Vérifications - '+CHK[i]);T.push('')});for(let z=0;z<11;z++){H.push('Choix sonde 0/400°C - Sonde '+(z+1)+' (n°)');T.push('')}
+return xbook(H,T,R.map(r=>{const v=[ref(r)];S.forEach((g,a)=>g[1].forEach((f,b)=>{const p=f.split('|');const kk=p[2]||((g[2]||a)+'.'+b);v.push(copGet(r,COP[kk]||kk))}));CHKORD.forEach(i=>v.push(r.v['ch.'+i]||''));for(let z=0;z<11;z++)v.push(r.v['19.'+z]||'');return v}))}
+// xbook(H, T, data, nm) : génère un fichier .xlsx complet (XML OpenXML zippé) :
+//     H = en-têtes, T = types de colonnes (n nombre, d date...), data = lignes.
+function xbook(H,T,data,nm='Saisies'){const E=new TextEncoder(),X=t=>String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+col=i=>{let q='';for(i++;i>0;i=Math.floor((i-1)/26))q=String.fromCharCode(65+(i-1)%26)+q;return q},
+Z=0;
+const cell=(c,r,v,t)=>{v=String(v??'');if(!v)return'';const a=col(c)+r,nv=v.trim().replace(',','.');
+if(t==='n'&&/^-?\d+(\.\d+)?$/.test(nv))return`<c r="${a}"><v>${nv}</v></c>`;
+const m=t==='d'&&v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+if(m)return`<c r="${a}" s="2"><v>${Math.round(Date.UTC(+m[1],m[2]-1,+m[3])/864e5)+25569}</v></c>`;
+return`<c r="${a}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`};
+let rows=`<row r="1">${H.map((h,c)=>`<c r="${col(c)}1" t="inlineStr" s="1"><is><t>${X(h)}</t></is></c>`).join('')}</row>`;
+data.forEach((vals,i)=>{const n=i+2;rows+=`<row r="${n}">${vals.map((v,c)=>cell(c,n,v,T[c])).join('')}</row>`});
+const N='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',P='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',RL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+F={
+'[Content_Types].xml':P+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+'_rels/.rels':P+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+'xl/workbook.xml':P+`<workbook ${N} xmlns:r="${RL}"><sheets><sheet name="${nm}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+'xl/_rels/workbook.xml.rels':P+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RL}/styles" Target="styles.xml"/></Relationships>`,
+'xl/styles.xml':P+`<styleSheet ${N}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6D84A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+'xl/worksheets/sheet1.xml':P+`<worksheet ${N}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="${H.length}" width="22" customWidth="1"/></cols><sheetData>${rows}</sheetData></worksheet>`};
+return zip(Object.keys(F).map(k=>({name:k,data:E.encode(F[k])})))}
+// exportXlsx() : télécharge (ou partage) le fichier XLSX de toutes les saisies.
+function exportXlsx(){if(!R.length)return toast('Rien à exporter');dl(xlsx(),nameBD()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',true)}
+// nameBD() : nom du fichier Excel exporté : BD + Client + Site ou service + mm-aaaa.
+function nameBD(){const cl=[...new Set(R.map(r=>(r.v['1.0']||'').trim()).filter(Boolean))],si=[...new Set(R.map(r=>(r.v['1.1']||'').trim()).filter(Boolean))],d=new Date(),m=String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();
+const sf=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60);
+return('BD '+(cl.length===1?sf(cl[0]):cl.length>1?'Clients-multiples':'')+(si.length===1?(cl.length?' ':'')+sf(si[0]):si.length>1?' Sites-multiples':'')+' '+m).replace(/\s+/g,' ').trim()}
+// exportAll() : export ZIP complet : CSV, XLSX, sauvegarde JSON + photos par fiche.
+async function exportAll(){if(!R.length)return toast('Rien à exporter');toast('Préparation de l’export…');
+const E=new TextEncoder(),safe=t=>t.replace(/[^\w\-]+/g,'_').slice(0,60)||'saisie',
+fs=[{name:'saisies.csv',data:E.encode(csvText())},{name:'sauvegarde.json',data:E.encode(JSON.stringify(R.map(r=>({...r,ref:ref(r),s:+(localStorage.getItem('saisie_schema')||21)})),null,1))}],rs=[...R].sort((a,b)=>a.t-b.t);
+fs.splice(1,0,{name:'saisies.xlsx',data:new Uint8Array(await xlsx().arrayBuffer())});
+for(let i=0;i<rs.length;i++){const a=(await photos(rs[i].id)).sort((x,y)=>x.t-y.t),d='photos/'+String(i+1).padStart(2,'0')+'_'+safe(ref(rs[i])||title(rs[i]))+'/';
+for(let j=0;j<a.length;j++)fs.push({name:d+'photo-'+(j+1)+'.jpg',data:new Uint8Array(await a[j].b.arrayBuffer())})}
+dl(zip(fs),stem()+'.zip','application/zip')}
+// dl(txt, name, type) : enregistre le fichier dans le dossier d'export choisi
+// (via l'API File System Access), sinon télécharge classiquement.
+let DIRH=null,DIRW=null,DIRWV=null,DIRBD=null;
+function idbFs(){return new Promise((res,rej)=>{const r=indexedDB.open('saisie_fs',1);r.onupgradeneeded=e=>e.target.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function storeDir(h){try{const db=await idbFs();db.transaction('h','readwrite').objectStore('h').put(h,'dir')}catch(e){}}
+async function loadDir(){try{const db=await idbFs();const q=db.transaction('h','readonly').objectStore('h').get('dir');return new Promise(res=>{q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
+function dirName(k,v){try{const o=JSON.parse(localStorage.getItem('saisie_dirn')||'{}');o[k]=v;localStorage.setItem('saisie_dirn',JSON.stringify(o))}catch(x){}}
+async function pickDir(force){if(!force&&DIRH)return DIRH;
+if(!window.showDirectoryPicker)return null;
+if(force)DIRH=null;
+if(!force){try{const h=await loadDir();
+if(h){const p=await h.queryPermission({mode:'readwrite'});
+if(p==='granted'){DIRH=h;return h}
+if(p==='prompt'){const r=await h.requestPermission({mode:'readwrite'});if(r==='granted'){DIRH=h;return h}}}}catch(e){}}
+try{const h=await showDirectoryPicker({mode:'readwrite'});DIRH=h;await storeDir(h);dirName('dir',h.name);toast('Les exports seront enregistrés dans « '+h.name+' »');return h}catch(e){return null}}
+// pickDirBD(force) : dossier « BD de données client » (export XLSX), mémorisé
+//     séparément ('dirbd'). Sans force : renvoie le dossier mémorisé s'il existe,
+//     sans jamais ouvrir de sélecteur (repli sur le dossier d'export habituel).
+async function pickDirBD(force){if(!window.showDirectoryPicker)return null;
+if(force)DIRBD=null;
+let h=null;if(!force){try{const db=await idbFs();const q=db.transaction('h','readonly').objectStore('h').get('dirbd');h=await new Promise(res=>{q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){}
+try{if(h){const p=await h.queryPermission({mode:'readwrite'});
+if(p==='granted'){DIRBD=h;return h}
+if(p==='prompt'){const r=await h.requestPermission({mode:'readwrite'});if(r==='granted'){DIRBD=h;return h}}}}catch(e){}
+return null}
+try{const h2=await showDirectoryPicker({mode:'readwrite'});DIRBD=h2;dirName('dirbd',h2.name);try{const db=await idbFs();db.transaction('h','readwrite').objectStore('h').put(h2,'dirbd')}catch(e){try{toast('Attention : mémorisation du dossier impossible, valable pour cette session')}catch(x){}}
+toast('La BD de données client (export XLSX) sera enregistrée dans « '+h2.name+' »');return h2}catch(e){return null}}
+// pickWordDir(fo) : dossier d'export des rapports Word, mémorisé séparément ('dirw'),
+// utilisé uniquement si son nom correspond à la donnée « Lien dossier sauvegarde word » (fo).
+async function pickWordDir(fo,force){if(!force&&DIRW)return DIRW;if(!window.showDirectoryPicker)return null;fo=(fo||'').trim();
+if(force)DIRW=null;
+let h=null;if(!force){try{const db=await idbFs();const q=db.transaction('h','readonly').objectStore('h').get('dirw');h=await new Promise(res=>{q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){}}
+try{if(h){const p=await h.queryPermission({mode:'readwrite'});
+if(p==='granted'){DIRW=h;return h}
+if(p==='prompt'){const r=await h.requestPermission({mode:'readwrite'});if(r==='granted'){DIRW=h;return h}}}}catch(e){}
+try{const h2=await showDirectoryPicker({mode:'readwrite'});DIRW=h2;dirName('dirw',h2.name);try{const db=await idbFs();db.transaction('h','readwrite').objectStore('h').put(h2,'dirw')}catch(e){try{toast('Attention : mémorisation du dossier impossible, valable pour cette session')}catch(x){}}
+toast((!fo||h2.name===fo)?'Les rapports Word seront enregistrés dans « '+h2.name+' »':'Attention : « '+h2.name+' » ≠ dossier demandé « '+fo+' »');return h2}catch(e){return null}}
+// pickWordDirV() : dossier « Word Vierge » (modèles .docx vierges), mémorisé
+//     séparément ('dirwv') et utilisé par le bouton « Rapport Word » (ftDoc).
+async function pickWordDirV(force){if(!window.showDirectoryPicker)return null;
+if(force)DIRWV=null;
+let h=null;if(!force){try{const db=await idbFs();const q=db.transaction('h','readonly').objectStore('h').get('dirwv');h=await new Promise(res=>{q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){}}
+try{if(h){const p=await h.queryPermission({mode:'readwrite'});
+if(p==='granted'){DIRWV=h;return h}
+if(p==='prompt'){const r=await h.requestPermission({mode:'readwrite'});if(r==='granted'){DIRWV=h;return h}}}}catch(e){}
+if(!force)return null;
+try{const h2=await showDirectoryPicker({mode:'readwrite'});DIRWV=h2;dirName('dirwv',h2.name);try{const db=await idbFs();db.transaction('h','readwrite').objectStore('h').put(h2,'dirwv')}catch(e){try{toast('Attention : mémorisation du dossier impossible, valable pour cette session')}catch(x){}}
+toast('Modèles Word vierges : dossier « '+h2.name+' »');return h2}catch(e){return null}}
+function dl(txt,name,type,bd){const f=new File([txt],name,{type});
+if(window.SaisieBridge){f.arrayBuffer().then(buf=>{const u8=new Uint8Array(buf);let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));const b64=btoa(s);if(/\.docx$/i.test(name)){let fo='';try{fo=((JSON.parse(localStorage.getItem('saisie_liens')||'{}').d)||'').trim()}catch(x){}fo=fo.replace(/[\\/:*?"<>|]/g,'');if(fo&&typeof window.SaisieBridge.saveIn==='function')window.SaisieBridge.saveIn(name,b64,fo);else if(typeof window.SaisieBridge.saveAs==='function')window.SaisieBridge.saveAs(name,b64);else window.SaisieBridge.save(name,b64)}else window.SaisieBridge.save(name,b64)}).catch(e=>{const m='Erreur export : '+(e&&e.message||e);if(window.SaisieBridge&&typeof window.SaisieBridge.toast==='function')window.SaisieBridge.toast(m);toast(m)});return}
+if(mob()&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}
+const legacy=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);try{toast('Téléchargement lancé : « '+name+' » (vérifiez le dossier Téléchargements)')}catch(x){}};
+(async()=>{try{let h,fo='';if(/\.docx$/i.test(name)){try{fo=((JSON.parse(localStorage.getItem('saisie_liens')||'{}').d)||'').trim()}catch(x){}
+h=await pickWordDir(fo);if(!h){toast('Enregistrement annulé : choisissez le dossier des rapports Word');return}}
+else{h=(bd?await pickDirBD(false):null)||await pickDir();if(!h)return legacy()}
+let nm=name,fh=null;
+for(let i=1;i<=500&&!fh;i++){try{await h.getFileHandle(nm)}catch(x){fh=await h.getFileHandle(nm,{create:true});break}
+nm=/\.[^.]*$/.test(name)?name.replace(/(\.[^.]*)$/,' ('+i+')$1'):name+' ('+i+')'}
+if(!fh)fh=await h.getFileHandle(nm,{create:true});
+const w=await fh.createWritable();await w.write(f);await w.close();
+toast('Enregistré dans « '+h.name+' » : '+nm)}catch(e){legacy()}})()}
+// exportCsv() : télécharge le fichier CSV des saisies (séparateur point-virgule).
+function exportCsv(){const t=csvText();if(t)dl(t,stem()+'.csv','text/csv')}
+// csvText() : fabrique le contenu CSV (BOM UTF-8, en-têtes, une ligne par fiche).
+function csvText(){
+if(!R.length)return toast('Rien à exporter');
+const q=s=>'"'+String(s??'').replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';
+const head=['Référence (N° rapport - N° immo - Client - Site)'];S.forEach(s=>s[1].forEach(f=>head.push(s[0]+' - '+f.split('|')[0])));CHKORD.forEach(i=>head.push('Vérifications - '+CHK[i]));for(let z=0;z<11;z++)head.push('Choix sonde 0/400°C - Sonde '+(z+1)+' (n°)');
+const rows=[head.map(q).join(';')];
+R.forEach(r=>{const l=[ref(r)];S.forEach((s,i)=>s[1].forEach((f,j)=>{const p=f.split('|');const kk=p[2]||((s[2]||i)+'.'+j);l.push(copGet(r,COP[kk]||kk))}));CHKORD.forEach(i=>l.push(r.v['ch.'+i]||''));for(let z=0;z<11;z++)l.push(r.v['19.'+z]||'');rows.push(l.map(q).join(';'))});
+return '\ufeff'+rows.join('\r\n')}
+// Enregistrement du service worker (gestion du cache et des mises à jour de l'app).
+if('serviceWorker' in navigator){let rfl=false;const reload=()=>{if(rfl)return;rfl=true;location.reload()};navigator.serviceWorker.addEventListener('controllerchange',reload);navigator.serviceWorker.register('sw.js').then(r=>{const chk=()=>r.update().catch(()=>{});chk();setInterval(chk,9e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})}).catch(()=>{})};
+// Démarrage : affichage du menu principal.
+menu();
+</script></body></html>
